@@ -1,0 +1,69 @@
+# First real-merchant whitelist skeleton (Phase 6).
+# Selectors are UNVERIFIED placeholders so clara-mask can load a second site
+# besides skyfare.test. Do not run a live United booking until a founder
+# session records the actual DOM (docs/TODO.md). Live traffic is out of CI.
+version: 1
+domain: united.com
+aliases:
+  - www.united.com
+  - mobile.united.com
+
+fields:
+  - name: passenger_name
+    selector: "input[name=passengerName]"
+    label: Passenger name
+    type: PERSON_NAME
+    note: unverified placeholder selector
+  - name: dob
+    selector: "input[name=dateOfBirth]"
+    label: Date of birth
+    type: DATE_OF_BIRTH
+    note: unverified placeholder selector
+  - name: email
+    selector: "input[type=email]"
+    label: Email
+    type: EMAIL
+  - name: phone
+    selector: "input[type=tel]"
+    label: Phone
+    type: PHONE
+  - name: known_traveler
+    selector: "input[name=ktn]"
+    label: Known Traveler Number
+    type: NATIONAL_ID
+    note: TSA KTN / PassID — unverified
+  - name: card_name
+    selector: "input[name=cardHolderName]"
+    label: Name on card
+    type: PERSON_NAME
+  - name: card_number
+    selector: "input[name=cardNumber]"
+    label: Card number
+    type: CARD_PAN
+  - name: card_expiry
+    selector: "input[name=expiry]"
+    label: Expiry
+    type: CARD_EXPIRY
+  - name: card_cvv
+    selector: "input[name=cvv]"
+    label: Security code
+    type: CARD_CVV
+
+irreversible:
+  - selector: "button[type=submit]"
+    class: PAYMENT
+    note: unverified; tighten after a founder live session
+
+secure_input:
+  - name: card_cvv
+    selector: "input[name=cvv]"
+    kind: CARD_CVV
+
+login:
+  path: /login
+  username: "input[type=email]"
+  password: "input[type=password]"
+
+egress:
+  - united.com
+  - www.united.com

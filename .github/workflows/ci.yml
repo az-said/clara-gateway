@@ -1,0 +1,122 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  proto:
+    name: protobuf lint / breaking / generated-code drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - run: buf lint
+      - run: buf format --diff --exit-code
+      - name: breaking against base
+        if: github.event_name == 'pull_request'
+        run: buf breaking --against ".git#branch=origin/${{ github.base_ref }}"
+      - name: generated code is up to date
+        run: |
+          buf generate
+          git diff --exit-code -- gen/ || { echo "::error::gen/ is stale; run 'make proto' and commit"; exit 1; }
+
+  go:
+    name: go build / vet / test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: browser-actions/setup-chrome@v2
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race -count=1 ./...
+
+  console:
+    name: console typecheck (connect-es)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/console/package-lock.json
+      - run: npm ci
+        working-directory: apps/console
+      - run: npm run typecheck
+        working-directory: apps/console
+
+  projection:
+    name: projection typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+        working-directory: apps/projection
+      - run: npm run typecheck
+        working-directory: apps/projection
+
+  rust:
+    name: clara-mask (cargo test + wasm32 check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engines/mask
+      - run: cargo test --manifest-path engines/mask/Cargo.toml
+      - run: cargo check --manifest-path engines/mask/Cargo.toml --no-default-features --target wasm32-unknown-unknown
+
+  canary-gate:
+    # Invariant I1 (spec §9.2, ADR 0017). Scans everything that was
+    # sent toward an agent provider during tests (artifacts/agent-egress/)
+    # plus the repository itself for any canary value or variant.
+    name: canary gate (I1)
+    runs-on: ubuntu-latest
+    needs: [go]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: browser-actions/setup-chrome@v2
+      - name: canary set matches generator
+        run: go run ./tools/canary verify -canaries testdata/canaries.json
+      - name: run suites that produce agent-bound traffic
+        # Phase 3–4 e2e suites write captured agent-bound payloads here.
+        run: |
+          mkdir -p artifacts/agent-egress
+          CLARA_EGRESS_CAPTURE_DIR="$PWD/artifacts/agent-egress" go test -count=1 ./fixtures/... ./services/...
+      - name: scan agent-bound traffic and repository
+        run: |
+          go run ./tools/canary scan \
+            -canaries testdata/canaries.json \
+            -exclude gen \
+            -exclude internal/canary/wordlists.go \
+            artifacts/agent-egress docs fixtures services proto tools internal engines apps deploy README.md
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: agent-egress
+          path: artifacts/agent-egress
+          retention-days: 3

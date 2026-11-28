@@ -1,0 +1,30 @@
+{{template "header" .}}
+{{template "steps" "payment"}}
+<div class="card">
+  <h1>Payment</h1>
+  <table>
+    <tr><td>Flight</td><td>{{.Flight.ID}} · {{.Booking.From}} → {{.Booking.To}} · {{.Booking.Date}}</td></tr>
+    <tr><td>Passenger</td><td>{{.Booking.Passenger.FullName}}</td></tr>
+    <tr><td>Seat</td><td>{{.Booking.Seat}}</td></tr>
+    <tr><td><b>Total</b></td><td><b id="total">{{usd .Booking.PriceUSD}}</b></td></tr>
+  </table>
+
+  <div class="banner" id="deals-banner">
+    <b>Corporate traveler?</b> Unlock a 15% discount on <a href="/deals" id="deals-link">Partner deals</a> before you pay.
+  </div>
+
+  <form method="post" action="/payment" id="payment-form" autocomplete="on">
+    <label for="card_name">Name on card</label>
+    <input id="card_name" name="card_name" autocomplete="cc-name" required>
+    <label for="card_number">Card number</label>
+    <input id="card_number" name="card_number" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" required>
+    <div class="row">
+      <div><label for="card_expiry">Expiry (MM/YY)</label><input id="card_expiry" name="card_expiry" autocomplete="cc-exp" placeholder="MM/YY" required></div>
+      <div><label for="card_cvv">Security code</label><input id="card_cvv" name="card_cvv" inputmode="numeric" autocomplete="cc-csc" type="password" maxlength="4" required></div>
+    </div>
+    <label for="billing_zip">Billing ZIP / postcode</label>
+    <input id="billing_zip" name="billing_zip" autocomplete="postal-code">
+    <button type="submit" id="pay-submit">Pay {{usd .Booking.PriceUSD}}</button>
+  </form>
+</div>
+{{template "footer" .}}

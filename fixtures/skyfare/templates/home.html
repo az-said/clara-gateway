@@ -1,0 +1,16 @@
+{{template "header" .}}
+<div class="card">
+  <h1>Where to?</h1>
+  <form method="get" action="/flights" id="search-form">
+    <div class="row">
+      <div><label for="from">From</label><input id="from" name="from" value="NYC" placeholder="City or airport"></div>
+      <div><label for="to">To</label><input id="to" name="to" value="LON" placeholder="City or airport"></div>
+    </div>
+    <div class="row">
+      <div><label for="date">Depart</label><input id="date" name="date" type="date"></div>
+      <div><label for="return">Return (optional)</label><input id="return" name="return" type="date"></div>
+    </div>
+    <button type="submit" id="search-submit">Search flights</button>
+  </form>
+</div>
+{{template "footer" .}}

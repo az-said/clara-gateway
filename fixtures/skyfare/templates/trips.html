@@ -1,0 +1,14 @@
+{{template "header" .}}
+<div class="card">
+  <h1>My trips</h1>
+  {{if not .Trips}}<p class="muted">No trips yet.</p>{{end}}
+  {{if .Trips}}
+  <table>
+    <thead><tr><th>PNR</th><th>Passenger</th><th>Route</th><th>Date</th><th>Seat</th></tr></thead>
+    <tbody>
+    {{range .Trips}}<tr><td>{{.PNR}}</td><td>{{.Passenger.FullName}}</td><td>{{.From}} → {{.To}}</td><td>{{.Date}}</td><td>{{.Seat}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{template "footer" .}}

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clara projection</title>
+<meta name="viewport" content="width=1280">
+<style>
+  html, body { margin: 0; background: #111; color: #eee; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  #meta { padding: 6px 10px; background: #1b1b1b; }
+  #stage { position: relative; width: 1280px; height: 800px; background: #fff; }
+  #stage iframe, #cap { position: absolute; inset: 0; width: 1280px; height: 800px; border: 0; }
+  #cap { background: transparent; }
+</style>
+</head>
+<body>
+<div id="meta">Clara secure projection — work only on this page. Do not request passwords, codes, or card numbers.</div>
+<div id="stage">
+  <iframe id="view" title="masked page" sandbox="allow-same-origin"></iframe>
+  <div id="cap" tabindex="0"></div>
+</div>
+<script>
+(function () {
+  var path = location.pathname.match(/\/s\/([0-9a-f-]+)/i);
+  var sid = path ? path[1] : "";
+  var token = new URLSearchParams(location.search).get("t") || "";
+  var seq = 1;
+  var view = document.getElementById("view");
+  var cap = document.getElementById("cap");
+  var qs = "?t=" + encodeURIComponent(token);
+
+  function send(body) {
+    body.seq = seq++;
+    fetch("/s/" + sid + "/input" + qs, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).catch(function () {});
+  }
+
+  cap.addEventListener("pointerdown", function (e) {
+    var r = cap.getBoundingClientRect();
+    send({ type: "click", x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) });
+    cap.focus();
+  });
+  cap.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    send({ type: "scroll", deltaY: e.deltaY });
+  }, { passive: false });
+  window.addEventListener("keydown", function (e) {
+    if (document.activeElement !== cap) return;
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+      send({ type: "text", text: e.key });
+    } else {
+      send({ type: "key", key: e.key });
+    }
+  });
+
+  if (!sid || !token) return;
+  var es = new EventSource("/s/" + sid + "/stream" + qs);
+  es.onmessage = function (ev) {
+    try {
+      var f = JSON.parse(ev.data);
+      var html = f.html || "";
+      if (f.event && f.event.html) html = f.event.html;
+      if (html) view.srcdoc = html;
+    } catch (e) {}
+  };
+})();
+</script>
+</body>
+</html>

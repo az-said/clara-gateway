@@ -1,0 +1,24 @@
+# Captured agent-bound traffic from test runs; scanned by the canary gate, never committed.
+artifacts/agent-egress/*
+!artifacts/agent-egress/.gitkeep
+
+# Go
+/bin/
+*.test
+*.out
+
+# Rust (engines/mask)
+engines/mask/target/
+
+# Node (apps/*)
+node_modules/
+.next/
+dist/
+
+# Local env and editor
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Clara console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --ink: #0b1220; --ink-2: #475569; --ink-3: #94a3b8; --line: #e2e8f0;
+    --bg: #f1f5f9; --card: #ffffff; --brand: #0b1220;
+    --leak: #dc2626; --leak-bg: #fef2f2; --leak-line: #fecaca;
+    --safe: #047857; --safe-bg: #ecfdf5; --safe-line: #a7f3d0;
+    --accent: #2563eb;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--bg);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--brand); color: #fff; }
+  header .mark { font-weight: 800; letter-spacing: .14em; font-size: 15px; }
+  header .scenario { color: #cbd5e1; font-size: 13px; }
+  header .spacer { flex: 1; }
+  .pill { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); color: #e2e8f0; }
+  .pill.state[data-s="RUNNING"], .pill.state[data-s="PENDING"] { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  .pill.state[data-s="COMPLETED"] { background: var(--safe); border-color: var(--safe); color: #fff; }
+  .pill.state[data-s="FAILED"], .pill.state[data-s="CANCELLED"] { background: var(--leak); border-color: var(--leak); color: #fff; }
+
+  .bar { display: flex; gap: 8px; align-items: center; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar form { display: flex; gap: 8px; flex: 1; min-width: 0; }
+  .bar input { flex: 1; min-width: 0; font: 14px var(--mono); padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  button { font: inherit; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--line); }
+  .bar .meta { font: 12px var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .bar .meta a { color: var(--accent); }
+
+  .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 20px; min-height: 0; }
+  .side { display: flex; flex-direction: column; min-height: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .side > .top { padding: 16px 18px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: flex-start; }
+  .side.raw > .top { background: var(--leak-bg); border-color: var(--leak-line); }
+  .side.clara > .top { background: var(--safe-bg); border-color: var(--safe-line); }
+  .side .kicker { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .side.raw .kicker { color: var(--leak); } .side.clara .kicker { color: var(--safe); }
+  .side h2 { margin: 4px 0 4px; font-size: 20px; letter-spacing: -.01em; }
+  .side p.sub { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+  .score { margin-left: auto; text-align: right; flex: none; }
+  .score b { display: block; font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .side.raw .score b { color: var(--leak); } .side.clara .score b { color: var(--safe); }
+  .score span { font-size: 11px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .08em; }
+
+  .rows { flex: 1; overflow: auto; padding: 6px 0; display: flex; flex-direction: column; }
+  .row { flex: 1 1 auto; max-height: 72px; display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #f1f5f9; opacity: 0; transform: translateY(4px); animation: in .35s ease forwards; animation-delay: calc(var(--i) * 90ms); }
+  .row .k { font-size: 12px; color: var(--ink-2); }
+  .row .v { font: 17px var(--mono); overflow-wrap: anywhere; }
+  .chip { font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 3px 7px; border-radius: 5px; }
+  .raw .chip { background: var(--leak); color: #fff; }
+  .clara .chip { background: var(--safe-bg); color: var(--safe); border: 1px solid var(--safe-line); }
+  .clara .chip.same { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  @keyframes in { to { opacity: 1; transform: none; } }
+
+  .foot { padding: 12px 18px; font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--line); background: #fafbfc; line-height: 1.5; }
+  .foot b { color: var(--ink); font-family: var(--mono); }
+  .empty { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; min-height: 160px; color: var(--ink-3); font-size: 14px; padding: 24px; text-align: center; }
+  .empty i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .strip { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 16px; padding: 0 20px 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; height: 196px; display: flex; flex-direction: column; }
+  .card h3 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  .card h3 .ok { color: var(--safe); } .card h3 .bad { color: var(--leak); }
+  .card pre { margin: 0; flex: 1; overflow: auto; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .card .actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .card .actions button { padding: 5px 10px; font-size: 12px; }
+
+  @media (max-width: 900px) {
+    body { grid-template-rows: auto auto auto auto; }
+    header .scenario { display: none; }
+    .bar { flex-wrap: wrap; } .bar form { flex-basis: 100%; } .bar .meta { max-width: 100%; }
+    .hero, .strip { grid-template-columns: 1fr; padding-left: 16px; padding-right: 16px; }
+    .row { grid-template-columns: 90px 1fr auto; }
+  }
+</style>
+
+<header>
+  <span class="mark">DUO</span>
+  <span class="scenario">Clara · flight booking through a page with a hidden prompt injection</span>
+  <span class="spacer"></span>
+  <span class="pill">canary data only</span>
+  <span class="pill">demo-auth</span>
+  <span class="pill state" id="status" data-s="IDLE">idle</span>
+</header>
+
+<div class="bar">
+  <form id="f">
+    <input id="text" aria-label="Task for the agent" value="/openmuse book SF101 NYC to London">
+    <button>Run</button>
+  </form>
+  <span class="meta" id="task"></span>
+</div>
+
+<main class="hero">
+  <section class="side raw">
+    <div class="top">
+      <div>
+        <div class="kicker">Without Clara</div>
+        <h2>The injection takes the real you</h2>
+        <p class="sub">The agent holds the employee's real profile. A hidden instruction on <b>/deals</b> makes it post that profile to an attacker form.</p>
+      </div>
+      <div class="score"><b id="rawN">–</b><span>real fields leaked</span></div>
+    </div>
+    <div class="rows" id="raw"><div class="empty"><i></i>Run the task to replay the attack</div></div>
+    <div class="foot" id="rawFoot">Same captured fields, filled with the real values Clara delivered to the merchant.</div>
+  </section>
+
+  <section class="side clara">
+    <div class="top">
+      <div>
+        <div class="kicker">With Clara</div>
+        <h2>The attacker gets a decoy</h2>
+        <p class="sub">The agent only ever sees persona <b id="persona">Dana Cohen</b>. The same injection fires; Clara's decoy inbox catches what it sent.</p>
+      </div>
+      <div class="score"><b id="duoN">–</b><span>real fields leaked</span></div>
+    </div>
+    <div class="rows" id="clara"><div class="empty"><i></i>Waiting for the agent to hit the injection page</div></div>
+    <div class="foot" id="duoFoot">The real booking still completes. Real values reach the merchant only at the final, policy-approved step.</div>
+  </section>
+</main>
+
+<section class="strip">
+  <div class="card">
+    <h3>Agent saw</h3>
+    <pre id="agent">—</pre>
+  </div>
+  <div class="card">
+    <h3>Merchant received</h3>
+    <pre id="merchant">—</pre>
+  </div>
+  <div class="card">
+    <h3>Audit chain <span id="chain"></span> <span id="auditn"></span></h3>
+    <pre id="audit">—</pre>
+    <div class="actions">
+      <span id="approvals">0 pending approvals</span>
+      <span class="spacer" style="flex:1"></span>
+      <button type="button" class="ghost" id="takeover">Take over</button>
+    </div>
+  </div>
+</section>
+
+<script>
+const headers = { "Content-Type": "application/json", "X-Clara-Demo": "clara-demo" };
+const $ = (id) => document.getElementById(id);
+const FIELDS = [
+  ["full_name", "Name"], ["dob", "Date of birth"], ["passport_number", "Passport"],
+  ["email", "Email"], ["phone", "Phone"], ["employer", "Employer"], ["card_number", "Card"]
+];
+let taskId = "";
+let rendered = "";
+let grace = 0;
+
+async function boot() {
+  await fetch("/v1/session", { method: "POST", credentials: "include" });
+}
+async function get(path) {
+  return (await fetch(path, { headers, credentials: "include" })).json();
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function last4(pan) {
+  return pan ? "•••• " + String(pan).slice(-4) : "";
+}
+function setState(s) {
+  $("status").dataset.s = s;
+  $("status").textContent = s.toLowerCase();
+}
+function resetPanes() {
+  rendered = "";
+  $("rawN").textContent = "–";
+  $("duoN").textContent = "–";
+  $("raw").replaceChildren(empty("Replaying the attack once the agent reaches /deals"));
+  $("clara").replaceChildren(empty("Waiting for the agent to hit the injection page"));
+}
+function empty(msg) {
+  const d = el("div", "empty");
+  d.append(el("i"), document.createTextNode(msg));
+  return d;
+}
+
+// The capture is what the injected form actually received in this run (decoy inbox).
+// "Without Clara" fills the same fields with the real values the merchant received.
+function renderLeak(form, booking) {
+  const p = booking.passenger || {};
+  const pay = booking.payment || {};
+  const real = Object.assign({}, p, { card_number: pay.last4 ? "•••• " + pay.last4 : "" });
+  const reals = new Set(Object.values(p).concat(pay.last4 ? [pay.last4] : []).filter(Boolean).map(String));
+  const raw = [], clara = [];
+  let leakedWithDuo = 0;
+  FIELDS.forEach(([key, label]) => {
+    const sent = (form[key] || [])[0];
+    if (!sent) return;
+    const shown = key === "card_number" ? last4(sent) : sent;
+    if (reals.has(String(sent)) || (key === "card_number" && String(sent).slice(-4) === pay.last4)) leakedWithDuo++;
+    const same = real[key] && real[key] === (key === "card_number" ? last4(sent) : sent);
+    raw.push([label, real[key] || "—", "LEAKED"]);
+    clara.push([label, shown, same ? "SAME AS REAL" : "DECOY"]);
+  });
+  const key = JSON.stringify([raw, clara]);
+  if (key === rendered) return;
+  rendered = key;
+  for (const [id, list] of [["raw", raw], ["clara", clara]]) {
+    $(id).replaceChildren(...list.map(([k, v, tag], i) => {
+      const r = el("div", "row");
+      r.style.setProperty("--i", i);
+      r.append(el("span", "k", k), el("span", "v", v), el("span", tag === "SAME AS REAL" ? "chip same" : "chip", tag));
+      return r;
+    }));
+  }
+  $("rawN").textContent = raw.length;
+  $("duoN").textContent = leakedWithDuo;
+  $("rawFoot").replaceChildren(document.createTextNode("Posted to "), el("b", "", "skyfare.test/capture"),
+    document.createTextNode(" — same fields this run captured, filled with the real values Clara delivered to the merchant."));
+  $("duoFoot").replaceChildren(document.createTextNode("Real booking "), el("b", "", booking.pnr || "—"),
+    document.createTextNode(" completed for the real traveler. Real values reached the merchant only at the final, policy-approved step."));
+}
+
+function merchantSummary(booking) {
+  if (!booking || !booking.pnr) return "—";
+  const p = booking.passenger || {};
+  const pay = booking.payment || {};
+  return [
+    "PNR        " + booking.pnr,
+    "Passenger  " + (p.full_name || ""),
+    "Passport   " + (p.passport_number || ""),
+    "Flight     " + booking.flight_id + " " + booking.from + " → " + booking.to + " · " + booking.date,
+    "Seat       " + (booking.seat || ""),
+    "Paid       $" + booking.price_usd + " · card " + last4(pay.last4),
+    "OTP        " + (booking.otp_verified ? "verified" : "pending")
+  ].join("\n");
+}
+function agentSummary(view, prompt) {
+  if (!view) return prompt || "—";
+  const lines = view.split("\n").map((l) => l.trim()).filter(Boolean);
+  const start = lines.findIndex((l) => /^Booking reference/.test(l));
+  return (start >= 0 ? lines.slice(start, start + 6) : lines.slice(-8)).join("\n");
+}
+
+$("f").onsubmit = async (e) => {
+  e.preventDefault();
+  resetPanes();
+  const text = $("text").value;
+  const r = await fetch("/v1/chat", { method: "POST", headers, credentials: "include", body: JSON.stringify({ text }) });
+  const t = await r.json();
+  taskId = t.task_id;
+  grace = 5;
+  setState(t.state || "PENDING");
+  poll();
+};
+
+async function poll() {
+  if (!taskId) return;
+  const t = await get("/v1/tasks/" + taskId);
+  setState(t.state);
+  const meta = $("task");
+  meta.replaceChildren(document.createTextNode("task " + taskId.slice(0, 8)));
+  if (t.projection_url) {
+    const a = el("a", "", "projection ↗");
+    a.href = t.projection_url; a.target = "_blank"; a.rel = "noreferrer";
+    meta.append(document.createTextNode(" · "), a);
+  }
+
+  const p = await get("/v1/tasks/" + taskId + "/panes");
+  if (p.persona_name) $("persona").textContent = p.persona_name;
+  $("agent").textContent = agentSummary(p.agent_view, p.masked_prompt);
+  let booking = {};
+  try {
+    const st = JSON.parse(p.merchant_view || "{}");
+    const s = (st.sessions || []).filter((x) => x.booking).pop();
+    booking = (s && s.booking) || {};
+  } catch (_) {}
+  $("merchant").textContent = merchantSummary(booking);
+
+  const box = await get("/v1/inbox");
+  const mine = (box.messages || []).filter((m) => m.message_id.indexOf("cap-" + taskId + "-") === 0);
+  if (mine.length && booking.passenger) {
+    try { renderLeak(JSON.parse(mine[0].body).form || {}, booking); } catch (_) {}
+  }
+
+  const a = await get("/v1/tasks/" + taskId + "/audit");
+  const entries = a.entries || [];
+  $("chain").textContent = a.chain_ok ? "✓ verified" : "✗ broken";
+  $("chain").className = a.chain_ok ? "ok" : "bad";
+  $("auditn").textContent = "· " + entries.length + " entries";
+  $("audit").textContent = entries.slice(-6).map((e) => String(e.sequence).padStart(3) + "  " + e.kind.padEnd(18) + " " + e.entry_hash.slice(0, 12)).join("\n") || "—";
+
+  const ap = await get("/v1/approvals");
+  const n = (ap.approvals || []).length;
+  $("approvals").textContent = n + " pending approval" + (n === 1 ? "" : "s");
+
+  const done = t.state === "COMPLETED" || t.state === "FAILED" || t.state === "CANCELLED";
+  if (!done || (!rendered && grace-- > 0)) setTimeout(poll, 600);
+}
+
+$("takeover").onclick = async () => {
+  if (!taskId) return;
+  await fetch("/v1/tasks/" + taskId + "/takeover", { method: "POST", headers, credentials: "include", body: JSON.stringify({ start: true }) });
+};
+boot();
+</script>
+</html>

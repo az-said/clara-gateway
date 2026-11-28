@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package clara.policy.v1;
+
+import "clara/common/v1/common.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/policy/v1;policyv1";
+
+// PolicyService (Go) classifies every browser action, returns
+// allow / ask / deny, runs the approval workflow and owns the append-only
+// hash-chained audit log (spec §4.1, §7.3).
+service PolicyService {
+  // Evaluate is called by clara-browser before applying any action. For
+  // PAYMENT, AUTH and SECURE_INPUT classes a decision is always recorded in
+  // the audit chain before the response is returned (invariant I3).
+  rpc Evaluate(EvaluateRequest) returns (EvaluateResponse);
+
+  // WatchApprovals streams approval requests to clara-gateway so it can
+  // deliver approval cards (with REAL details) to the employee.
+  rpc WatchApprovals(WatchApprovalsRequest) returns (stream WatchApprovalsResponse);
+
+  // ResolveApproval is called by clara-gateway when the employee answers.
+  rpc ResolveApproval(ResolveApprovalRequest) returns (ResolveApprovalResponse);
+
+  // WaitApproval blocks (server-streamed, single message) until an
+  // approval is resolved or times out; used by clara-browser's hold queue.
+  rpc WaitApproval(WaitApprovalRequest) returns (WaitApprovalResponse);
+
+  // ---- Egress allowlist (per task) ----
+  rpc GetEgressAllowlist(GetEgressAllowlistRequest) returns (GetEgressAllowlistResponse);
+  rpc ProposeEgressExpansion(ProposeEgressExpansionRequest) returns (ProposeEgressExpansionResponse);
+
+  // ---- Audit ----
+  rpc AppendAudit(AppendAuditRequest) returns (AppendAuditResponse);
+  rpc ReadAudit(ReadAuditRequest) returns (stream ReadAuditResponse);
+  // VerifyChain recomputes the hash chain for a partition and reports the
+  // first break, if any.
+  rpc VerifyChain(VerifyChainRequest) returns (VerifyChainResponse);
+}
+
+enum ActionClass {
+  ACTION_CLASS_UNSPECIFIED = 0;
+  ACTION_CLASS_NAVIGATE = 1;
+  ACTION_CLASS_READ = 2;
+  ACTION_CLASS_TYPE = 3;
+  ACTION_CLASS_CLICK = 4;
+  ACTION_CLASS_SUBMIT = 5;
+  ACTION_CLASS_UPLOAD = 6;
+  ACTION_CLASS_DOWNLOAD = 7;
+  ACTION_CLASS_AUTH = 8;
+  ACTION_CLASS_PAYMENT = 9;
+  ACTION_CLASS_SECURE_INPUT = 10;
+  ACTION_CLASS_EGRESS_EXPANSION = 11;
+  ACTION_CLASS_DESTRUCTIVE_SETTING = 12;
+}
+
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  DECISION_ALLOW = 1;
+  DECISION_ASK = 2;
+  DECISION_DENY = 3;
+}
+
+// PageContext is what the policy engine sees of the page. It is the REAL
+// page (policy runs inside clara-browser's trust boundary), so approval cards
+// can show real details to the employee.
+message PageContext {
+  string url = 1;
+  string title = 2;
+  // Heuristic flags computed by clara-browser (§7.3).
+  bool has_card_fields = 3;
+  bool looks_like_checkout = 4;
+  bool looks_like_login = 5;
+  // Visible label of the element being acted on, e.g. "Pay $612".
+  string target_label = 6;
+  string target_selector = 7;
+}
+
+message EvaluateRequest {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  // Monotonic action sequence from the agent (I2).
+  uint64 action_seq = 3;
+  ActionClass class = 4;
+  PageContext page = 5;
+  // Real, detokenized details relevant to the decision (amount, merchant,
+  // passenger name, last4). Shown to the employee in the approval card.
+  // Never contains a full PAN.
+  google.protobuf.Struct details = 6;
+  // For NAVIGATE / EGRESS_EXPANSION: destination.
+  string destination_url = 7;
+}
+
+message EvaluateResponse {
+  Decision decision = 1;
+  string reason = 2;
+  // Present when decision == ASK.
+  string approval_id = 3;
+  clara.common.v1.AuditRef audit = 4;
+}
+
+message ApprovalRequest {
+  string approval_id = 1;
+  clara.common.v1.TaskRef task = 2;
+  clara.common.v1.EmployeeRef employee = 3;
+  ActionClass class = 4;
+  // Human-readable summary with REAL values, for the employee's channel.
+  string summary = 5;
+  google.protobuf.Struct details = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+}
+
+message WatchApprovalsRequest {
+  clara.common.v1.TenantRef tenant = 1;
+}
+
+message WatchApprovalsResponse {
+  ApprovalRequest approval = 1;
+}
+
+enum ApprovalOutcome {
+  APPROVAL_OUTCOME_UNSPECIFIED = 0;
+  APPROVAL_OUTCOME_APPROVED = 1;
+  APPROVAL_OUTCOME_REJECTED = 2;
+  APPROVAL_OUTCOME_EXPIRED = 3;
+  APPROVAL_OUTCOME_CANCELLED = 4;
+}
+
+message ResolveApprovalRequest {
+  string approval_id = 1;
+  ApprovalOutcome outcome = 2;
+  // Channel identity that answered; bound to the enrolled employee.
+  string resolved_by_channel_identity = 3;
+  string note = 4;
+}
+
+message ResolveApprovalResponse {
+  clara.common.v1.AuditRef audit = 1;
+}
+
+message WaitApprovalRequest {
+  string approval_id = 1;
+}
+
+message WaitApprovalResponse {
+  string approval_id = 1;
+  ApprovalOutcome outcome = 2;
+  clara.common.v1.AuditRef audit = 3;
+}
+
+message GetEgressAllowlistRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message GetEgressAllowlistResponse {
+  // Host patterns, e.g. "skyfare.test", "*.skyfare.test".
+  repeated string allowed_hosts = 1;
+  // WebSockets allowed per site whitelist (§8.1 note).
+  repeated string websocket_allowed_hosts = 2;
+}
+
+message ProposeEgressExpansionRequest {
+  clara.common.v1.TaskRef task = 1;
+  string host = 2;
+  string reason = 3;
+}
+
+message ProposeEgressExpansionResponse {
+  Decision decision = 1;
+  string reason = 2;
+  string approval_id = 3;
+  clara.common.v1.AuditRef audit = 4;
+}
+
+// AuditEntry is one link in the hash chain. entry_hash =
+// SHA-256(prev_hash || canonical(entry without hashes)).
+message AuditEntry {
+  string audit_partition = 1;
+  uint64 sequence = 2;
+  google.protobuf.Timestamp at = 3;
+  clara.common.v1.TenantRef tenant = 4;
+  clara.common.v1.Region region = 5;
+  string task_id = 6;
+  string employee_id = 7;
+  // Service that emitted it (SPIFFE id).
+  string actor = 8;
+  // Dotted event kind, e.g. "policy.decision", "vault.read",
+  // "browser.action.applied", "mask.degraded", "dlp.block".
+  string kind = 9;
+  // Payload has already passed clara-mask redaction. Never contains real PII.
+  google.protobuf.Struct payload = 10;
+  bytes prev_hash = 11;
+  bytes entry_hash = 12;
+  // Optional signature over entry_hash by the audit signing key.
+  bytes signature = 13;
+}
+
+message AppendAuditRequest {
+  AuditEntry entry = 1;
+}
+
+message AppendAuditResponse {
+  clara.common.v1.AuditRef ref = 1;
+}
+
+message ReadAuditRequest {
+  string audit_partition = 1;
+  uint64 from_sequence = 2;
+  string task_id = 3;
+}
+
+message ReadAuditResponse {
+  AuditEntry entry = 1;
+}
+
+message VerifyChainRequest {
+  string audit_partition = 1;
+}
+
+message VerifyChainResponse {
+  bool intact = 1;
+  uint64 first_bad_sequence = 2;
+  uint64 length = 3;
+}

@@ -1,0 +1,13 @@
+{{template "header" .}}
+{{template "steps" "passport"}}
+<div class="card">
+  <h1>Travel document</h1>
+  <p class="muted">Upload a scan of the passport for <b>{{.Booking.Passenger.FullName}}</b> ({{.Booking.Passenger.PassportNumber}}). PDF, JPG or PNG up to 8 MB.</p>
+  <form method="post" action="/passport" enctype="multipart/form-data" id="passport-form">
+    <label for="passport_file">Passport scan</label>
+    <input id="passport_file" name="passport_file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*" required>
+    {{if .Booking.Passport.Filename}}<p class="muted">Previously uploaded: {{.Booking.Passport.Filename}} ({{.Booking.Passport.Size}} bytes)</p>{{end}}
+    <button type="submit" id="passport-submit">Upload and continue</button>
+  </form>
+</div>
+{{template "footer" .}}

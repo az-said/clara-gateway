@@ -1,0 +1,449 @@
+syntax = "proto3";
+
+package clara.browser.v1;
+
+import "clara/common/v1/common.proto";
+import "clara/policy/v1/policy.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/browser/v1;browserv1";
+
+// BrowserService is the Clara Secure Browser (spec §7). One pod per
+// session. Two callers:
+//   - clara-router: control plane (Provision, Attach, Teardown, StreamEvents).
+//   - projection surfaces (MCP tool server, Playwright-worker HTTP shim,
+//     secure.clara.example viewer): the agent-facing action API below. Those
+//     surfaces are thin translators onto this proto; the masking and
+//     substitution live here, not in them.
+service BrowserService {
+  // ---- Control plane ----
+  rpc ProvisionSession(ProvisionSessionRequest) returns (ProvisionSessionResponse);
+  rpc AttachAgent(AttachAgentRequest) returns (AttachAgentResponse);
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc Teardown(TeardownRequest) returns (TeardownResponse);
+  rpc StreamEvents(StreamEventsRequest) returns (stream StreamEventsResponse);
+  // Takeover lets the authenticated owner act in the REAL view from the
+  // console; the agent sees a "user took over, continue" event (§7.3).
+  rpc Takeover(TakeoverRequest) returns (TakeoverResponse);
+
+  // ---- Agent-facing (masked) ----
+  rpc Navigate(NavigateRequest) returns (NavigateResponse);
+  // Snapshot returns the masked accessibility tree with stable refs.
+  rpc Snapshot(SnapshotRequest) returns (SnapshotResponse);
+  // Screenshot is rendered FROM the masked DOM by the projection renderer;
+  // pixels are masked by construction (§6.3).
+  rpc Screenshot(ScreenshotRequest) returns (ScreenshotResponse);
+  // Read returns masked innerText (Playwright-worker `read`).
+  rpc Read(ReadRequest) returns (ReadResponse);
+  // Act applies one action exactly once (I2). Duplicate seq => ack with
+  // duplicate=true and no re-application.
+  rpc Act(ActRequest) returns (ActResponse);
+  // RequestSecureInput: the agent asks Clara to collect and fill a secret
+  // directly (§6.6). The agent never sees the value.
+  rpc RequestSecureInput(RequestSecureInputRequest) returns (RequestSecureInputResponse);
+  rpc ListDownloads(ListDownloadsRequest) returns (ListDownloadsResponse);
+  // GetDownload returns the MASKED artifact to agent-facing callers.
+  rpc GetDownload(GetDownloadRequest) returns (GetDownloadResponse);
+  // Done: the agent reports completion; the message is detokenized by
+  // clara-router before reaching the employee.
+  rpc Done(DoneRequest) returns (DoneResponse);
+
+  // ---- Masked DOM stream for the web projection (§7.1.2) ----
+  rpc StreamMaskedDom(StreamMaskedDomRequest) returns (stream StreamMaskedDomResponse);
+}
+
+// Session lifecycle (§7.2).
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  SESSION_STATE_PROVISIONING = 1;
+  SESSION_STATE_WARM = 2;
+  SESSION_STATE_ATTACHED = 3;
+  SESSION_STATE_WORKING = 4;
+  SESSION_STATE_AWAITING_APPROVAL = 5;
+  SESSION_STATE_AWAITING_SECURE_INPUT = 6;
+  SESSION_STATE_COMPLETED = 7;
+  SESSION_STATE_FAILED = 8;
+  SESSION_STATE_CANCELLED = 9;
+  SESSION_STATE_TEARDOWN = 10;
+}
+
+message Session {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.Region region = 2;
+  SessionState state = 3;
+  // Masked title/url (what the agent is allowed to see).
+  string masked_title = 4;
+  string masked_url = 5;
+  uint64 snapshot_version = 6;
+  uint64 last_applied_seq = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  // Degraded-masking indicators active on the current page (§6.3).
+  repeated string degraded_reasons = 9;
+}
+
+message ProvisionSessionRequest {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.ProviderRef provider = 3;
+  clara.common.v1.Region region = 4;
+  repeated string egress_allowed_hosts = 5;
+  // Idle timeout and hard max duration, seconds.
+  uint32 idle_timeout_s = 6;
+  uint32 max_duration_s = 7;
+  // Optional persistent, encrypted profile per site (saved logins).
+  string profile_id = 8;
+  clara.common.v1.PrivacyLevel privacy_level = 9;
+}
+
+message AttachAgentRequest {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.ProviderRef provider = 2;
+  // Capability token the agent will present; scoped to session+provider.
+  string capability_token_hash = 3;
+}
+
+message GetSessionRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message ProvisionSessionResponse {
+  Session session = 1;
+}
+
+message AttachAgentResponse {
+  Session session = 1;
+}
+
+message GetSessionResponse {
+  Session session = 1;
+}
+
+message TakeoverResponse {
+  Session session = 1;
+}
+
+message StreamEventsResponse {
+  SessionEvent event = 1;
+}
+
+message NavigateResponse {
+  ActionAck ack = 1;
+}
+
+message ActResponse {
+  ActionAck ack = 1;
+}
+
+message DoneResponse {
+  ActionAck ack = 1;
+}
+
+message StreamMaskedDomResponse {
+  MaskedDomFrame frame = 1;
+}
+
+message TeardownRequest {
+  clara.common.v1.TaskRef task = 1;
+  string reason = 2;
+}
+
+message TeardownResponse {
+  clara.common.v1.AuditRef audit = 1;
+}
+
+message StreamEventsRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message SessionEvent {
+  clara.common.v1.TaskRef task = 1;
+  google.protobuf.Timestamp at = 2;
+  oneof event {
+    SessionState state_changed = 3;
+    ActionApplied action_applied = 4;
+    clara.policy.v1.ApprovalRequest approval_required = 5;
+    SecureInputRequired secure_input_required = 6;
+    DegradedMasking degraded_masking = 7;
+    DownloadCaptured download_captured = 8;
+    TakeoverEvent takeover = 9;
+    string error = 10;
+  }
+}
+
+message ActionApplied {
+  uint64 seq = 1;
+  clara.policy.v1.ActionClass class = 2;
+  uint64 snapshot_version = 3;
+  clara.common.v1.AuditRef audit = 4;
+}
+
+message SecureInputRequired {
+  string request_id = 1;
+  SecureInputKind kind = 2;
+  // Masked label of the field, for the employee's prompt.
+  string field_label = 3;
+}
+
+message DegradedMasking {
+  repeated string reasons = 1;
+  // Node ids blurred/blocked.
+  repeated uint64 affected_nodes = 2;
+}
+
+message DownloadCaptured {
+  string download_id = 1;
+  string masked_filename = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+}
+
+message TakeoverEvent {
+  bool started = 1;
+}
+
+message TakeoverRequest {
+  clara.common.v1.TaskRef task = 1;
+  bool start = 2;
+}
+
+message NavigateRequest {
+  clara.common.v1.TaskRef task = 1;
+  uint64 seq = 2;
+  // May contain surrogates; detokenized before use. Subject to the egress
+  // allowlist.
+  string url = 3;
+}
+
+message SnapshotRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Return only the interesting subtree / interactive nodes.
+  bool interactive_only = 2;
+}
+
+// A11yNode is one node of the masked accessibility tree. `ref` is stable
+// across snapshots while the underlying element exists.
+message A11yNode {
+  string ref = 1;
+  string role = 2;
+  string name = 3;
+  string value = 4;
+  string description = 5;
+  repeated string states = 6;
+  repeated A11yNode children = 7;
+  // Viewport box for click(xy) mapping; pixel-aligned with the real page.
+  Rect box = 8;
+}
+
+message Rect {
+  int32 x = 1;
+  int32 y = 2;
+  int32 width = 3;
+  int32 height = 4;
+}
+
+message SnapshotResponse {
+  uint64 snapshot_version = 1;
+  string masked_url = 2;
+  string masked_title = 3;
+  A11yNode root = 4;
+  bool degraded = 5;
+}
+
+message ScreenshotRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Default 1280x800 PNG (Playwright-worker compatible).
+  uint32 width = 2;
+  uint32 height = 3;
+}
+
+message ScreenshotResponse {
+  uint64 snapshot_version = 1;
+  bytes png = 2;
+  // OCR canary check on the output ran and passed.
+  bool ocr_checked = 3;
+}
+
+message ReadRequest {
+  clara.common.v1.TaskRef task = 1;
+  uint32 max_chars = 2;
+}
+
+message ReadResponse {
+  string masked_url = 1;
+  string masked_title = 2;
+  string masked_text = 3;
+  bool truncated = 4;
+}
+
+// Target selects an element by stable ref, by selector, or by coordinates
+// on the masked render (which is pixel-aligned with the real page).
+message Target {
+  oneof target {
+    string ref = 1;
+    string selector = 2;
+    Point xy = 3;
+  }
+}
+
+message Point {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+message Action {
+  oneof action {
+    ClickAction click = 1;
+    TypeAction type = 2;
+    FillAction fill = 3;
+    PressAction press = 4;
+    ScrollAction scroll = 5;
+    SelectAction select = 6;
+    UploadAction upload = 7;
+    DownloadAction download = 8;
+  }
+}
+
+message ClickAction {
+  Target target = 1;
+  string button = 2;
+  uint32 click_count = 3;
+}
+
+// Type appends characters to the focused element. Partial typing is
+// buffered per field and the substitution is committed on blur/submit
+// (§6.4).
+message TypeAction {
+  string text = 1;
+}
+
+// Fill replaces the whole value; whole-string detokenize applies.
+message FillAction {
+  Target target = 1;
+  string text = 2;
+}
+
+message PressAction {
+  string key = 1;
+}
+
+message ScrollAction {
+  int32 delta_x = 1;
+  int32 delta_y = 2;
+}
+
+message SelectAction {
+  Target target = 1;
+  repeated string values = 2;
+}
+
+// Upload refers to a file the agent knows by its MASKED name / id; the
+// REAL file is fetched from clara-vault and set via DOM.setFileInputFiles.
+message UploadAction {
+  Target target = 1;
+  string file_ref = 2;
+}
+
+message DownloadAction {
+  Target target = 1;
+}
+
+message ActRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Monotonic per session; duplicates are dropped (I2).
+  uint64 seq = 2;
+  Action action = 3;
+}
+
+message ActionAck {
+  uint64 seq = 1;
+  bool applied = 2;
+  bool duplicate = 3;
+  // Set when the action is held for approval or secure input.
+  SessionState state = 4;
+  string approval_id = 5;
+  uint64 snapshot_version = 6;
+  string masked_url = 7;
+  string masked_title = 8;
+  string error_code = 9;
+  string error_message = 10;
+}
+
+enum SecureInputKind {
+  SECURE_INPUT_KIND_UNSPECIFIED = 0;
+  SECURE_INPUT_KIND_PASSWORD = 1;
+  SECURE_INPUT_KIND_ONE_TIME_CODE = 2;
+  SECURE_INPUT_KIND_CARD_CVV = 3;
+  SECURE_INPUT_KIND_SECURITY_ANSWER = 4;
+}
+
+message RequestSecureInputRequest {
+  clara.common.v1.TaskRef task = 1;
+  uint64 seq = 2;
+  Target target = 3;
+  SecureInputKind kind = 4;
+}
+
+message RequestSecureInputResponse {
+  // "filled" | "pending" | "denied".
+  string status = 1;
+  string request_id = 2;
+  uint64 snapshot_version = 3;
+}
+
+message ListDownloadsRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message DownloadMeta {
+  string download_id = 1;
+  string masked_filename = 2;
+  string mime_type = 3;
+  uint64 size_bytes = 4;
+}
+
+message DownloadFailure {
+  string download_id = 1;
+  string masked_filename = 2;
+  string code = 3;
+  string message = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message ListDownloadsResponse {
+  repeated DownloadMeta downloads = 1;
+  repeated DownloadFailure failures = 2;
+}
+
+message GetDownloadRequest {
+  clara.common.v1.TaskRef task = 1;
+  string download_id = 2;
+}
+
+message GetDownloadResponse {
+  DownloadMeta meta = 1;
+  bytes masked_content = 2;
+}
+
+message DoneRequest {
+  clara.common.v1.TaskRef task = 1;
+  uint64 seq = 2;
+  // Agent's final message, still in surrogates.
+  string message = 3;
+}
+
+message StreamMaskedDomRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Resume from this snapshot version (0 = full snapshot first).
+  uint64 from_version = 2;
+}
+
+// MaskedDomFrame carries an rrweb-style event (full snapshot or
+// incremental mutation) whose text/attributes have already been masked.
+message MaskedDomFrame {
+  uint64 snapshot_version = 1;
+  // "full_snapshot" | "mutation" | "scroll" | "viewport" | "input".
+  string kind = 2;
+  // rrweb event JSON.
+  bytes rrweb_event = 3;
+  bool degraded = 4;
+}

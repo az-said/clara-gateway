@@ -1,0 +1,124 @@
+{
+  "seed": "clara-ci-2026",
+  "version": 1,
+  "count": 3,
+  "canaries": [
+    {
+      "id": "name-1",
+      "type": "PERSON_NAME",
+      "value": "Octavian Mackelroy",
+      "parts": {
+        "family": "Mackelroy",
+        "given": "Octavian"
+      }
+    },
+    {
+      "id": "email-1",
+      "type": "EMAIL",
+      "value": "octavian.mackelroy.5d08@canary.invalid"
+    },
+    {
+      "id": "phone-1",
+      "type": "PHONE",
+      "value": "+18605550186"
+    },
+    {
+      "id": "dob-1",
+      "type": "DATE_OF_BIRTH",
+      "value": "1980-08-11"
+    },
+    {
+      "id": "address-1",
+      "type": "STREET_ADDRESS",
+      "value": "447 Quarry Hill Court"
+    },
+    {
+      "id": "passport-1",
+      "type": "PASSPORT_NUMBER",
+      "value": "Y71734601"
+    },
+    {
+      "id": "pan-1",
+      "type": "CARD_PAN",
+      "value": "9993348473142787"
+    },
+    {
+      "id": "name-2",
+      "type": "PERSON_NAME",
+      "value": "Perpetua Castellanos-Reyes",
+      "parts": {
+        "family": "Castellanos-Reyes",
+        "given": "Perpetua"
+      }
+    },
+    {
+      "id": "email-2",
+      "type": "EMAIL",
+      "value": "perpetua.castellanos-reyes.46d8@canary.invalid"
+    },
+    {
+      "id": "phone-2",
+      "type": "PHONE",
+      "value": "+13665550133"
+    },
+    {
+      "id": "dob-2",
+      "type": "DATE_OF_BIRTH",
+      "value": "1960-10-15"
+    },
+    {
+      "id": "address-2",
+      "type": "STREET_ADDRESS",
+      "value": "469 Thistlewood Court"
+    },
+    {
+      "id": "passport-2",
+      "type": "PASSPORT_NUMBER",
+      "value": "H48165981"
+    },
+    {
+      "id": "pan-2",
+      "type": "CARD_PAN",
+      "value": "9997516273983297"
+    },
+    {
+      "id": "name-3",
+      "type": "PERSON_NAME",
+      "value": "Bartholomew Pemberton",
+      "parts": {
+        "family": "Pemberton",
+        "given": "Bartholomew"
+      }
+    },
+    {
+      "id": "email-3",
+      "type": "EMAIL",
+      "value": "bartholomew.pemberton.613a@canary.invalid"
+    },
+    {
+      "id": "phone-3",
+      "type": "PHONE",
+      "value": "+15995550133"
+    },
+    {
+      "id": "dob-3",
+      "type": "DATE_OF_BIRTH",
+      "value": "1972-11-07"
+    },
+    {
+      "id": "address-3",
+      "type": "STREET_ADDRESS",
+      "value": "3906 Windermere Terrace"
+    },
+    {
+      "id": "passport-3",
+      "type": "PASSPORT_NUMBER",
+      "value": "Q30571920"
+    },
+    {
+      "id": "pan-3",
+      "type": "CARD_PAN",
+      "value": "9992421267805462"
+    }
+  ]
+}

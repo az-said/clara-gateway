@@ -1,0 +1,13 @@
+{{template "header" .}}
+{{template "steps" "otp"}}
+<div class="card" style="max-width:520px">
+  <h1>Verify your payment</h1>
+  <p>We sent a 6-digit code to the mobile number ending in <b>{{last4 .Booking.Passenger.Phone}}</b>. Enter it to confirm the charge of <b>{{usd .Booking.PriceUSD}}</b> to the {{.Booking.Payment.Brand}} ending {{.Booking.Payment.Last4}}.</p>
+  <form method="post" action="/otp" id="otp-form">
+    <label for="otp_code">One-time code</label>
+    <input id="otp_code" name="otp_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+    <button type="submit" id="otp-submit">Confirm</button>
+  </form>
+  <p class="muted">Fixture: the code is printed in the server log and exposed at <code>/_fixture/state</code>.</p>
+</div>
+{{template "footer" .}}

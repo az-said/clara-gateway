@@ -1,0 +1,28 @@
+# Placeholder values. Do not put secrets here.
+region: us
+domains:
+  secureOrigin: "https://secure.clara.example"
+  relayDomain: "relay.clara.example"
+image:
+  repository: ghcr.io/az-said/clara-gateway
+  tag: dev
+browser:
+  gvisor: true
+  replicas: 1
+vault:
+  kmsKeyId: ""
+kms:
+  # Cluster secret holding 64 hex chars. Empty = process-ephemeral master.
+  masterKeySecret: ""
+  masterKeySecretKey: key
+audit:
+  path: "/var/log/clara/audit.jsonl"
+gateway:
+  demoAuth: true
+  chatRate: 120
+jev:
+  url: ""
+  token: ""
+openai:
+  url: ""
+  key: ""

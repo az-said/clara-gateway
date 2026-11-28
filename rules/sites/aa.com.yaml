@@ -1,0 +1,48 @@
+# Draft real-merchant whitelist (Phase 7). Selectors UNVERIFIED.
+# aa.com is American Airlines. No live booking in CI.
+version: 1
+domain: aa.com
+aliases:
+  - www.aa.com
+  - www.americanairlines.com
+
+fields:
+  - name: passenger_name
+    selector: "input[name=passengerName]"
+    label: Passenger name
+    type: PERSON_NAME
+    note: unverified placeholder selector
+  - name: dob
+    selector: "input[name=dateOfBirth]"
+    type: DATE_OF_BIRTH
+  - name: email
+    selector: "input[type=email]"
+    type: EMAIL
+  - name: phone
+    selector: "input[type=tel]"
+    type: PHONE
+  - name: card_number
+    selector: "input[name=cardNumber]"
+    type: CARD_PAN
+  - name: card_cvv
+    selector: "input[name=cvv]"
+    type: CARD_CVV
+
+irreversible:
+  - selector: "button[type=submit]"
+    class: PAYMENT
+    note: unverified
+
+secure_input:
+  - name: card_cvv
+    selector: "input[name=cvv]"
+    kind: CARD_CVV
+
+login:
+  path: /login
+  username: "input[type=email]"
+  password: "input[type=password]"
+
+egress:
+  - aa.com
+  - www.aa.com

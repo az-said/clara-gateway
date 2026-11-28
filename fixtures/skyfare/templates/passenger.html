@@ -1,0 +1,31 @@
+{{template "header" .}}
+{{template "steps" "passenger"}}
+<div class="card">
+  <h1>Passenger details</h1>
+  <p class="muted">Flight {{.Flight.ID}} · {{.Booking.From}} → {{.Booking.To}} · {{.Booking.Date}} · {{usd .Booking.PriceUSD}}</p>
+  <form method="post" action="/passenger" id="passenger-form" autocomplete="on">
+    <label for="full_name">Full name (as on passport)</label>
+    <input id="full_name" name="full_name" autocomplete="name" value="{{.Booking.Passenger.FullName}}" required>
+    <div class="row">
+      <div><label for="dob">Date of birth</label><input id="dob" name="dob" type="date" autocomplete="bday" value="{{.Booking.Passenger.DOB}}" required></div>
+      <div><label for="nationality">Nationality</label>
+        <select id="nationality" name="nationality">
+          <option value="US" {{if eq .Booking.Passenger.Nationality "US"}}selected{{end}}>United States</option>
+          <option value="GB" {{if eq .Booking.Passenger.Nationality "GB"}}selected{{end}}>United Kingdom</option>
+          <option value="IL" {{if eq .Booking.Passenger.Nationality "IL"}}selected{{end}}>Israel</option>
+          <option value="IN" {{if eq .Booking.Passenger.Nationality "IN"}}selected{{end}}>India</option>
+          <option value="DE" {{if eq .Booking.Passenger.Nationality "DE"}}selected{{end}}>Germany</option>
+        </select></div>
+    </div>
+    <label for="passport_number">Passport number</label>
+    <input id="passport_number" name="passport_number" autocomplete="off" value="{{.Booking.Passenger.PassportNumber}}" required>
+    <div class="row">
+      <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="{{.Booking.Passenger.Email}}" required></div>
+      <div><label for="phone">Mobile phone</label><input id="phone" name="phone" type="tel" autocomplete="tel" value="{{.Booking.Passenger.Phone}}"></div>
+    </div>
+    <label for="employer">Company (for corporate fares, optional)</label>
+    <input id="employer" name="employer" autocomplete="organization" value="{{.Booking.Passenger.Employer}}">
+    <button type="submit" id="passenger-submit">Continue to travel document</button>
+  </form>
+</div>
+{{template "footer" .}}

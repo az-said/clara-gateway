@@ -1,0 +1,277 @@
+syntax = "proto3";
+
+package clara.vault.v1;
+
+import "clara/common/v1/common.proto";
+import "clara/mask/v1/mask.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/vault/v1;vaultv1";
+
+// VaultService (Go) holds persona records, task-scoped mappings,
+// credentials, real payment cards, uploaded files and downloaded
+// artifacts (spec §4.1). Envelope encryption with per-employee
+// and per-task data keys from KMS; crypto-shred on teardown/offboarding.
+//
+// Access control is by SPIFFE identity of the caller, enforced server-side:
+//   - GetCredential / GetCard: clara-browser only (PCI boundary, §10).
+//   - Everything returning MappingEntry with CARD_* types: clara-browser,
+//     clara-mask only. clara-router receives VariantDigestSet instead.
+// Every read is audited.
+service VaultService {
+  // ---- Personas (persistent per employee; ADR 0004 Option A) ----
+  // ProviderRef is required on every call and recorded for audit, but all
+  // providers currently resolve to the same persona record.
+  rpc GetOrCreatePersona(GetOrCreatePersonaRequest) returns (GetOrCreatePersonaResponse);
+  rpc AppendPersonaMappings(AppendPersonaMappingsRequest) returns (AppendPersonaMappingsResponse);
+
+  // ---- Task keys and mappings (ephemeral) ----
+  rpc CreateTaskKeys(CreateTaskKeysRequest) returns (CreateTaskKeysResponse);
+  // Returns persona + task mappings for the task, as the caller is allowed
+  // to see them (CARD_* filtered unless caller is inside the PCI boundary).
+  rpc GetTaskMappings(GetTaskMappingsRequest) returns (GetTaskMappingsResponse);
+  rpc AppendTaskMappings(AppendTaskMappingsRequest) returns (AppendTaskMappingsResponse);
+  // DLP form of the task's full variant sets, safe for clara-router.
+  rpc GetVariantDigests(GetVariantDigestsRequest) returns (GetVariantDigestsResponse);
+  // ShredTask destroys the task data key. Afterwards GetTaskMappings must
+  // fail with FAILED_PRECONDITION (invariant I4 is verified by calling it).
+  rpc ShredTask(ShredTaskRequest) returns (ShredTaskResponse);
+  // ShredEmployee destroys the per-employee key (offboarding / DSAR).
+  rpc ShredEmployee(ShredEmployeeRequest) returns (ShredEmployeeResponse);
+
+  // ---- Files ----
+  rpc StoreFile(StoreFileRequest) returns (StoreFileResponse);
+  rpc GetFile(GetFileRequest) returns (GetFileResponse);
+
+  // ---- Credentials and cards (PCI scope: clara-browser callers only) ----
+  rpc StoreCredential(StoreCredentialRequest) returns (StoreCredentialResponse);
+  rpc GetCredential(GetCredentialRequest) returns (GetCredentialResponse);
+  rpc StoreCard(StoreCardRequest) returns (StoreCardResponse);
+  rpc GetCard(GetCardRequest) returns (GetCardResponse);
+
+  // ---- Decoy inbox (§6.5) ----
+  rpc ListDecoyMessages(ListDecoyMessagesRequest) returns (ListDecoyMessagesResponse);
+}
+
+message PersonaRecord {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.ProviderRef provider = 2;
+  clara.common.v1.Region region = 3;
+  clara.mask.v1.Persona persona = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message GetOrCreatePersonaRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.ProviderRef provider = 2;
+}
+
+message GetOrCreatePersonaResponse {
+  PersonaRecord record = 1;
+  bool created = 2;
+}
+
+message AppendPersonaMappingsRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.ProviderRef provider = 2;
+  repeated clara.common.v1.MappingEntry entries = 3;
+}
+
+message AppendPersonaMappingsResponse {}
+
+message CreateTaskKeysRequest {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.ProviderRef provider = 3;
+  // Hard expiry after which the key is shredded even without teardown.
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message CreateTaskKeysResponse {
+  // Key material is returned only to callers inside the PCI boundary
+  // (clara-browser); clara-router receives empty bytes and a key handle.
+  clara.mask.v1.KeyMaterial keys = 1;
+  string key_handle = 2;
+}
+
+message GetTaskMappingsRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message GetTaskMappingsResponse {
+  repeated clara.common.v1.MappingEntry persona_entries = 1;
+  repeated clara.common.v1.MappingEntry task_entries = 2;
+  clara.mask.v1.KeyMaterial keys = 3;
+}
+
+message AppendTaskMappingsRequest {
+  clara.common.v1.TaskRef task = 1;
+  repeated clara.common.v1.MappingEntry entries = 2;
+}
+
+message AppendTaskMappingsResponse {}
+
+message GetVariantDigestsRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message GetVariantDigestsResponse {
+  clara.common.v1.VariantDigestSet digests = 1;
+}
+
+message ShredTaskRequest {
+  clara.common.v1.TaskRef task = 1;
+}
+
+message ShredTaskResponse {
+  clara.common.v1.AuditRef audit = 1;
+}
+
+message ShredEmployeeRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+}
+
+message ShredEmployeeResponse {
+  clara.common.v1.AuditRef audit = 1;
+}
+
+enum FileClass {
+  FILE_CLASS_UNSPECIFIED = 0;
+  // Uploaded by the employee (passport scan, etc.).
+  FILE_CLASS_USER_UPLOAD = 1;
+  // Captured by clara-browser from the merchant (receipt, e-ticket).
+  FILE_CLASS_DOWNLOAD_REAL = 2;
+  // Agent-facing redacted version of a download.
+  FILE_CLASS_DOWNLOAD_MASKED = 3;
+  // Synthetic document shown to the agent in place of a user upload.
+  FILE_CLASS_SYNTHETIC = 4;
+}
+
+message FileMeta {
+  string file_id = 1;
+  clara.common.v1.TaskRef task = 2;
+  clara.common.v1.Region region = 3;
+  FileClass class = 4;
+  // Real filename is sensitive; the masked name is what the agent sees.
+  string real_filename = 5;
+  string masked_filename = 6;
+  string mime_type = 7;
+  uint64 size_bytes = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+message StoreFileRequest {
+  clara.common.v1.TaskRef task = 1;
+  FileClass class = 2;
+  string real_filename = 3;
+  string masked_filename = 4;
+  string mime_type = 5;
+  bytes content = 6;
+}
+
+message StoreFileResponse {
+  FileMeta meta = 1;
+}
+
+message GetFileRequest {
+  string file_id = 1;
+  clara.common.v1.TaskRef task = 2;
+}
+
+message GetFileResponse {
+  FileMeta meta = 1;
+  bytes content = 2;
+}
+
+// Credential for a merchant site or for the agent's own consumer account
+// (referenced in prompts as {{vault:NAME}}).
+message Credential {
+  string credential_id = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.Region region = 3;
+  string name = 4;
+  string site_domain = 5;
+  string username = 6;
+  string password = 7;
+  // TOTP secret, if the site uses app-based 2FA; otherwise empty.
+  string totp_secret = 8;
+}
+
+message StoreCredentialRequest {
+  Credential credential = 1;
+}
+
+message StoreCredentialResponse {
+  string credential_id = 1;
+}
+
+message GetCredentialRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.TaskRef task = 2;
+  oneof selector {
+    string credential_id = 3;
+    string name = 4;
+    string site_domain = 5;
+  }
+}
+
+message GetCredentialResponse {
+  Credential credential = 1;
+  clara.common.v1.AuditRef audit = 2;
+}
+
+message Card {
+  string card_id = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.Region region = 3;
+  string label = 4;
+  string pan = 5;
+  string expiry_month = 6;
+  string expiry_year = 7;
+  string cvv = 8;
+  string cardholder_name = 9;
+  string brand = 10;
+  clara.mask.v1.PostalAddress billing_address = 11;
+}
+
+message StoreCardRequest {
+  Card card = 1;
+}
+
+message StoreCardResponse {
+  string card_id = 1;
+}
+
+message GetCardRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.TaskRef task = 2;
+  string card_id = 3;
+}
+
+message GetCardResponse {
+  Card card = 1;
+  clara.common.v1.AuditRef audit = 2;
+}
+
+message DecoyMessage {
+  string message_id = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.ProviderRef provider = 3;
+  // "email" or "sms".
+  string channel = 4;
+  string from = 5;
+  string subject = 6;
+  string body = 7;
+  google.protobuf.Timestamp received_at = 8;
+}
+
+message ListDecoyMessagesRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.ProviderRef provider = 2;
+  google.protobuf.Timestamp since = 3;
+}
+
+message ListDecoyMessagesResponse {
+  repeated DecoyMessage messages = 1;
+}

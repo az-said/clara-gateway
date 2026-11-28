@@ -1,0 +1,314 @@
+syntax = "proto3";
+
+package clara.mask.v1;
+
+import "clara/common/v1/common.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/mask/v1;maskv1";
+
+// MaskService is implemented by engines/mask (Rust). It holds no state:
+// every call carries the key material and mapping entries it needs
+// (spec §4.1). Callers: clara-router (prompts, agent messages,
+// egress DLP), clara-browser (DOM stream, actions, files).
+service MaskService {
+  // Classify runs the detection pipeline (§6.1) and returns spans.
+  rpc Classify(ClassifyRequest) returns (ClassifyResponse);
+
+  // Tokenize classifies and replaces real values with surrogates. Existing
+  // mapping entries are reused; new entries are returned so the caller can
+  // persist them in clara-vault.
+  rpc Tokenize(TokenizeRequest) returns (TokenizeResponse);
+
+  // Detokenize replaces surrogate variants with real values (§6.4).
+  rpc Detokenize(DetokenizeRequest) returns (DetokenizeResponse);
+
+  // MaskDomStream tokenizes an rrweb-style DOM snapshot/mutation stream
+  // incrementally (§6.3). The deterministic stage is always applied even
+  // when the per-frame classification budget is exhausted.
+  rpc MaskDomStream(stream MaskDomStreamRequest) returns (stream MaskDomStreamResponse);
+
+  // GeneratePersona derives the employee's persistent persona from their
+  // real identity fields (§6.2). Deterministic given the persona key.
+  // ProviderRef is required but does not affect the output under ADR 0004
+  // Option A.
+  rpc GeneratePersona(GeneratePersonaRequest) returns (GeneratePersonaResponse);
+
+  // GenerateSyntheticDocument renders a synthetic ID/passport with
+  // surrogate data and a valid MRZ, same type and dimensions as the real one.
+  rpc GenerateSyntheticDocument(GenerateSyntheticDocumentRequest) returns (GenerateSyntheticDocumentResponse);
+
+  // RedactDocument produces the agent-facing version of a downloaded
+  // artifact: text-layer substitution plus raster redaction.
+  rpc RedactDocument(RedactDocumentRequest) returns (RedactDocumentResponse);
+
+  // ScanEgress is the DLP tap (§2, §8). Returns hits; the caller fails the
+  // task closed on any hit. Uses VariantDigestSet so PCI data never
+  // reaches the caller.
+  rpc ScanEgress(ScanEgressRequest) returns (ScanEgressResponse);
+
+  // ComputeVariantDigests builds a VariantDigestSet from mapping entries.
+  // Called by clara-vault, inside the PCI boundary.
+  rpc ComputeVariantDigests(ComputeVariantDigestsRequest) returns (ComputeVariantDigestsResponse);
+}
+
+// KeyMaterial is passed per call; clara-mask never stores it.
+message KeyMaterial {
+  // HMAC key for persistent persona surrogates. personaKey(employee) under
+  // ADR 0004 Option A; personaKey(employee, provider) under Option B.
+  bytes persona_key = 1;
+  // HMAC key for task-scoped surrogates; shredded with the task.
+  bytes task_key = 2;
+}
+
+// SiteContext tells the detector which per-site rule file applies and
+// which field the text came from, so whitelist rules can decide first.
+message SiteContext {
+  string domain = 1;
+  // Rule file version applied, echoed back for audit.
+  string rules_version = 2;
+  // Optional: the labelled field this text belongs to (selector/label).
+  string field_selector = 3;
+  string field_label = 4;
+}
+
+message DetectorOptions {
+  // Explicitly request deterministic-only (DOM budget path). Anything
+  // else runs the full pipeline or fails closed.
+  bool deterministic_only = 1;
+  // Tenant opted in to Jev second opinions.
+  bool jev_enabled = 2;
+  repeated string always_mask = 3;
+  repeated string never_mask = 4;
+  clara.common.v1.PrivacyLevel privacy_level = 5;
+}
+
+message ClassifyRequest {
+  clara.common.v1.TaskRef task = 1;
+  string text = 2;
+  SiteContext site = 3;
+  DetectorOptions options = 4;
+}
+
+message ClassifyResponse {
+  repeated clara.common.v1.Span spans = 1;
+  clara.common.v1.DetectorMode detector_mode = 2;
+}
+
+message TokenizeRequest {
+  clara.common.v1.TaskRef task = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.ProviderRef provider = 3;
+  string text = 4;
+  SiteContext site = 5;
+  DetectorOptions options = 6;
+  KeyMaterial keys = 7;
+  // Existing persona + task mappings so known values get known surrogates.
+  repeated clara.common.v1.MappingEntry existing = 8;
+  // Values that newly discovered PII must not collide with (surrogates,
+  // canaries, other tenants' values are enforced by the caller/vault).
+  repeated string forbidden_surrogates = 9;
+}
+
+message TokenizeResponse {
+  string masked_text = 1;
+  repeated clara.common.v1.Span spans = 2;
+  // Entries created by this call; caller persists them.
+  repeated clara.common.v1.MappingEntry new_entries = 3;
+  clara.common.v1.DetectorMode detector_mode = 4;
+}
+
+message DetokenizeRequest {
+  clara.common.v1.TaskRef task = 1;
+  string text = 2;
+  repeated clara.common.v1.MappingEntry mappings = 3;
+  // Where the text is going; drives the "suspicious unmatched" heuristic.
+  DetokenizeTarget target = 4;
+}
+
+enum DetokenizeTarget {
+  DETOKENIZE_TARGET_UNSPECIFIED = 0;
+  DETOKENIZE_TARGET_FORM_FIELD = 1;
+  DETOKENIZE_TARGET_URL = 2;
+  DETOKENIZE_TARGET_AGENT_FINAL_MESSAGE = 3;
+  DETOKENIZE_TARGET_FREE_TEXT = 4;
+}
+
+message DetokenizeResponse {
+  string real_text = 1;
+  repeated clara.common.v1.Span replaced = 2;
+  // Strings that look like derived identity values but matched no variant
+  // (§6.4). The caller must raise policy.ask instead of passing through.
+  repeated clara.common.v1.Span unmatched_suspicious = 3;
+}
+
+// DomNode is a minimal rrweb-style node description. Only the fields that
+// can carry text are present; structure lives in the rrweb stream itself.
+message DomNode {
+  uint64 node_id = 1;
+  string text = 2;
+  // Attribute name -> value for value/placeholder/alt/title/aria-*/data-*/href.
+  map<string, string> attributes = 3;
+  // Stable content hash so unchanged nodes are not re-classified.
+  bytes content_hash = 4;
+}
+
+message MaskDomStreamRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Monotonic per stream; responses echo it.
+  uint64 frame_seq = 2;
+  SiteContext site = 3;
+  DetectorOptions options = 4;
+  KeyMaterial keys = 5;
+  repeated clara.common.v1.MappingEntry existing = 6;
+  repeated DomNode added_or_changed = 7;
+  repeated uint64 removed = 8;
+  // Per-frame classification budget in nodes; 0 = no limit.
+  uint32 classify_budget = 9;
+}
+
+message MaskDomStreamResponse {
+  uint64 frame_seq = 1;
+  repeated DomNode masked = 2;
+  repeated clara.common.v1.MappingEntry new_entries = 3;
+  clara.common.v1.DetectorMode detector_mode = 4;
+  // True when the budget was exhausted and some nodes got deterministic-only
+  // treatment, or an image/canvas region had to be blurred (§6.3).
+  bool degraded = 5;
+  repeated string degraded_reasons = 6;
+}
+
+// IdentityFields are the real values a persona is derived from. Only the
+// fields present are personified.
+message IdentityFields {
+  string full_name = 1;
+  string given_name = 2;
+  string family_name = 3;
+  string email = 4;
+  string phone_e164 = 5;
+  // ISO-8601 date.
+  string date_of_birth = 6;
+  PostalAddress address = 7;
+  string passport_number = 8;
+  string passport_country = 9;
+  string nationality = 10;
+  string cardholder_name = 11;
+  string card_brand = 12;
+}
+
+message PostalAddress {
+  string line1 = 1;
+  string line2 = 2;
+  string city = 3;
+  string region = 4;
+  string postal_code = 5;
+  string country = 6;
+}
+
+// FakeCard is the Luhn-valid decoy card in the persona (§6.2). Checked
+// against test-BIN and issued-BIN collision lists.
+message FakeCard {
+  string pan = 1;
+  string expiry_month = 2;
+  string expiry_year = 3;
+  string cvv = 4;
+  string cardholder_name = 5;
+  string brand = 6;
+}
+
+message Persona {
+  IdentityFields fields = 1;
+  FakeCard card = 2;
+  // Decoy inbox and relay number owned by Clara (§6.5).
+  string decoy_email = 3;
+  string relay_phone_e164 = 4;
+  repeated clara.common.v1.MappingEntry mappings = 5;
+}
+
+message GeneratePersonaRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  clara.common.v1.ProviderRef provider = 2;
+  IdentityFields real = 3;
+  KeyMaterial keys = 4;
+  repeated string forbidden_surrogates = 5;
+  // Domain for decoy addresses, e.g. "relay.clara.example" (placeholder, Q4).
+  string decoy_domain = 6;
+}
+
+message GeneratePersonaResponse {
+  Persona persona = 1;
+}
+
+enum DocumentKind {
+  DOCUMENT_KIND_UNSPECIFIED = 0;
+  DOCUMENT_KIND_PASSPORT = 1;
+  DOCUMENT_KIND_NATIONAL_ID = 2;
+  DOCUMENT_KIND_DRIVING_LICENCE = 3;
+}
+
+message GenerateSyntheticDocumentRequest {
+  clara.common.v1.TaskRef task = 1;
+  DocumentKind kind = 2;
+  // The real document, used only for dimensions/layout detection.
+  bytes real_document = 3;
+  string real_mime_type = 4;
+  Persona persona = 5;
+}
+
+message GenerateSyntheticDocumentResponse {
+  bytes document = 1;
+  string mime_type = 2;
+  string suggested_filename = 3;
+}
+
+message RedactDocumentRequest {
+  clara.common.v1.TaskRef task = 1;
+  bytes document = 2;
+  string mime_type = 3;
+  repeated clara.common.v1.MappingEntry mappings = 4;
+  KeyMaterial keys = 5;
+  DetectorOptions options = 6;
+}
+
+message RedactDocumentResponse {
+  bytes document = 1;
+  string mime_type = 2;
+  repeated clara.common.v1.MappingEntry new_entries = 3;
+  clara.common.v1.DetectorMode detector_mode = 4;
+  bool degraded = 5;
+}
+
+message ScanEgressRequest {
+  clara.common.v1.TaskRef task = 1;
+  // Raw bytes of the agent-bound payload (after any encoding the adapter
+  // applies, so the scan sees what the wire sees).
+  bytes payload = 2;
+  string content_type = 3;
+  clara.common.v1.VariantDigestSet digests = 4;
+  // Destination for audit.
+  string provider_id = 5;
+  // Stateless: the tap needs the same key that produced the digests
+  // (ADR 0015). digest_key_id names the key; the bytes travel per call.
+  KeyMaterial keys = 6;
+}
+
+message EgressHit {
+  uint32 start = 1;
+  uint32 end = 2;
+  clara.common.v1.PiiType type = 3;
+  string matched_digest_hex = 4;
+}
+
+message ScanEgressResponse {
+  repeated EgressHit hits = 1;
+  bool blocked = 2;
+}
+
+message ComputeVariantDigestsRequest {
+  clara.common.v1.TaskRef task = 1;
+  repeated clara.common.v1.MappingEntry mappings = 2;
+  KeyMaterial keys = 3;
+}
+
+message ComputeVariantDigestsResponse {
+  clara.common.v1.VariantDigestSet digests = 1;
+}

@@ -1,0 +1,47 @@
+{
+  "key": "task-key-for-golden",
+  "cases": [
+    {
+      "name": "name",
+      "input": "Alice Chen",
+      "normalized": "alicechen",
+      "digest_hex": "fd398de5402355acf274183b5dffbf7e0485a88f4475f51084fffc84c8ee4dcd"
+    },
+    {
+      "name": "ticket",
+      "input": "CHEN/ALICE",
+      "normalized": "chenalice",
+      "digest_hex": "391f6a3ec8400951ba8646b91a70aac73199ba27f27f04b09bd4c4bc282b213d"
+    },
+    {
+      "name": "phone",
+      "input": "+1 (212) 555-0147",
+      "normalized": "12125550147",
+      "digest_hex": "13051cd26c0d40fd2829d9d9f0d23fc8d6169436b61bcb63ffd7d33c88abf875"
+    },
+    {
+      "name": "phone_nat",
+      "input": "2125550147",
+      "normalized": "2125550147",
+      "digest_hex": "cc4b53670216d4f988be38e9177ffb793f22523846580b6e65e0016a566cc9cd"
+    },
+    {
+      "name": "email",
+      "input": "alice.chen@x.com",
+      "normalized": "alicechenxcom",
+      "digest_hex": "931ac8f24ff33d0d23d71ae28d75f8611a9ab826675f9fc86c15425891363e6f"
+    },
+    {
+      "name": "fullwidth",
+      "input": "Ａｌｉｃｅ",
+      "normalized": "alice",
+      "digest_hex": "02ffd76c08a47d767d0b1c01bf2e8ad987068c8a2a93de690a845215a420a625"
+    },
+    {
+      "name": "pan",
+      "input": "4539 8721 0045 1182",
+      "normalized": "4539872100451182",
+      "digest_hex": "6249e90fa7726cf98ad5d8bb6ebc8e1a6e50259eefaf07f953cbee80677dc469"
+    }
+  ]
+}

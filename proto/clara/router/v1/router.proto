@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package clara.router.v1;
+
+import "clara/common/v1/common.proto";
+import "clara/policy/v1/policy.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/router/v1;routerv1";
+
+// RouterService (Go) owns the task lifecycle, the agent provider registry
+// and adapters (§8), the prompt composer (§5.1) and result detokenization.
+// Caller: clara-gateway (channels). Every byte the router sends to a
+// provider passes the egress DLP tap first.
+service RouterService {
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+  // CreateTask parses the slash prefix, tokenizes text and files, stores
+  // mappings, provisions the browser session and starts the agent.
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse);
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
+  // SendMessage relays an employee follow-up (tokenized) to the agent.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc CancelTask(CancelTaskRequest) returns (CancelTaskResponse);
+  // WatchTask streams detokenized events for the employee's channel.
+  rpc WatchTask(WatchTaskRequest) returns (stream WatchTaskResponse);
+}
+
+// Caps mirrors the Go AgentProvider.Capabilities() result (§8).
+message ProviderCapabilities {
+  bool supports_mcp_tools = 1;
+  bool own_browser_only = 2;
+  bool streaming = 3;
+  bool follow_ups = 4;
+  bool file_attachments = 5;
+  // Transport used to reach the agent: "agui", "worker-http", "imessage",
+  // "email", "openai-compatible", "a2a".
+  string transport = 6;
+}
+
+message Provider {
+  clara.common.v1.ProviderRef ref = 1;
+  // Slash prefix the employee types, e.g. "muse", "instinct", "openmuse".
+  string slug = 2;
+  string display_name = 3;
+  ProviderCapabilities caps = 4;
+  bool enabled = 5;
+}
+
+message ListProvidersRequest {
+  clara.common.v1.TenantRef tenant = 1;
+}
+
+message ListProvidersResponse {
+  repeated Provider providers = 1;
+}
+
+enum TaskState {
+  TASK_STATE_UNSPECIFIED = 0;
+  TASK_STATE_CREATED = 1;
+  TASK_STATE_MASKING = 2;
+  TASK_STATE_PROVISIONING = 3;
+  TASK_STATE_RUNNING = 4;
+  TASK_STATE_AWAITING_APPROVAL = 5;
+  TASK_STATE_AWAITING_SECURE_INPUT = 6;
+  TASK_STATE_AWAITING_USER = 7;
+  TASK_STATE_COMPLETED = 8;
+  TASK_STATE_FAILED = 9;
+  TASK_STATE_CANCELLED = 10;
+  TASK_STATE_TORN_DOWN = 11;
+}
+
+enum Channel {
+  CHANNEL_UNSPECIFIED = 0;
+  CHANNEL_WEB = 1;
+  CHANNEL_WHATSAPP = 2;
+  CHANNEL_IMESSAGE = 3;
+}
+
+message Attachment {
+  // Vault file id once stored; empty on intake.
+  string file_id = 1;
+  string filename = 2;
+  string mime_type = 3;
+  bytes content = 4;
+}
+
+message CreateTaskRequest {
+  clara.common.v1.EmployeeRef employee = 1;
+  Channel channel = 2;
+  // Signed channel identity bound to the employee (WA/iMessage) or Clerk
+  // user id (web).
+  string channel_identity = 3;
+  // Provider slug from the slash prefix.
+  string provider_slug = 4;
+  // Raw employee text after the slash prefix; contains REAL values. The
+  // router tokenizes it; the raw text is never logged.
+  string text = 5;
+  repeated Attachment attachments = 6;
+  clara.common.v1.PrivacyLevel privacy_level = 7;
+  // Idempotency key from the channel message id.
+  string idempotency_key = 8;
+}
+
+message Task {
+  clara.common.v1.TaskRef ref = 1;
+  clara.common.v1.EmployeeRef employee = 2;
+  clara.common.v1.ProviderRef provider = 3;
+  clara.common.v1.Region region = 4;
+  TaskState state = 5;
+  Channel channel = 6;
+  // Masked summary safe for logs and the console's agent-view pane.
+  string masked_summary = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  string projection_url = 10;
+  string mcp_url = 11;
+  string failure_reason = 12;
+}
+
+message GetTaskRequest {
+  clara.common.v1.TaskRef ref = 1;
+}
+
+message CreateTaskResponse {
+  Task task = 1;
+}
+
+message GetTaskResponse {
+  Task task = 1;
+}
+
+message CancelTaskResponse {
+  Task task = 1;
+}
+
+message WatchTaskResponse {
+  TaskEvent event = 1;
+}
+
+message SendMessageRequest {
+  clara.common.v1.TaskRef ref = 1;
+  string text = 2;
+  repeated Attachment attachments = 3;
+  string idempotency_key = 4;
+}
+
+message SendMessageResponse {}
+
+message CancelTaskRequest {
+  clara.common.v1.TaskRef ref = 1;
+  string reason = 2;
+}
+
+message WatchTaskRequest {
+  clara.common.v1.TaskRef ref = 1;
+}
+
+// AgentEvent is the normalized output of any provider adapter (§8).
+// Text is in surrogates at this layer; the router detokenizes before
+// emitting TaskEvent.
+message AgentEvent {
+  google.protobuf.Timestamp at = 1;
+  oneof event {
+    string progress = 2;
+    string question = 3;
+    string final = 4;
+    string error = 5;
+  }
+}
+
+// TaskEvent is what clara-gateway delivers to the employee's channel. All
+// text has been detokenized (real values) because it goes to the owner.
+message TaskEvent {
+  clara.common.v1.TaskRef ref = 1;
+  google.protobuf.Timestamp at = 2;
+  oneof event {
+    TaskState state_changed = 3;
+    string progress = 4;
+    string question = 5;
+    FinalResult final = 6;
+    clara.policy.v1.ApprovalRequest approval_required = 7;
+    SecureInputPrompt secure_input_required = 8;
+    string error = 9;
+  }
+}
+
+message FinalResult {
+  string message = 1;
+  // Real artifacts (receipts) for the employee.
+  repeated Attachment attachments = 2;
+  clara.common.v1.AuditRef audit = 3;
+}
+
+message SecureInputPrompt {
+  string request_id = 1;
+  // "password" | "one_time_code" | "card_cvv" | "security_answer".
+  string kind = 2;
+  string field_label = 3;
+  string site_domain = 4;
+}

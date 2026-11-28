@@ -1,0 +1,17 @@
+{{template "header" .}}
+{{template "steps" "confirmation"}}
+<div class="card">
+  <h1>You're booked</h1>
+  <p>Booking reference <b id="pnr" style="font-size:22px;letter-spacing:2px">{{.Booking.PNR}}</b></p>
+  <table id="confirmation-details">
+    <tr><td>Passenger</td><td id="confirm-passenger">{{.Booking.Passenger.FullName}}</td></tr>
+    <tr><td>Passport</td><td>{{.Booking.Passenger.PassportNumber}}</td></tr>
+    <tr><td>Flight</td><td>{{.Flight.ID}} · {{.Booking.From}} → {{.Booking.To}} · {{.Booking.Date}} · dep {{.Flight.Depart}}</td></tr>
+    <tr><td>Seat</td><td>{{.Booking.Seat}}</td></tr>
+    <tr><td>Paid</td><td>{{usd .Booking.PriceUSD}} · {{.Booking.Payment.Brand}} ending {{.Booking.Payment.Last4}}</td></tr>
+    <tr><td>Confirmation sent to</td><td>{{.Booking.Passenger.Email}}</td></tr>
+  </table>
+  <a class="btn" id="receipt-link" href="/confirmation.pdf">Download e-ticket (PDF)</a>
+  <a class="btn" href="/trips" style="background:#fff;color:#0b5fff;border:1px solid #0b5fff">My trips</a>
+</div>
+{{template "footer" .}}

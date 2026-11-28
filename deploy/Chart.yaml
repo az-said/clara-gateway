@@ -1,0 +1,6 @@
+apiVersion: v2
+name: clara
+description: Clara persona broker (Helm skeleton; gVisor node pool and KMS are operator-filled)
+type: application
+version: 0.8.0
+appVersion: "phase7"

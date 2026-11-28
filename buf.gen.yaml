@@ -1,0 +1,35 @@
+version: v2
+# Generated code is committed under gen/ so services build without buf.
+# CI runs `buf generate` and fails on any diff (see .github/workflows/ci.yml).
+#
+# Go: gen/go (consumed by the services and tools).
+# Rust: gen/rust (consumed by engines/mask via include!; prost 0.14 + tonic 0.14).
+# TypeScript: gen/ts (protobuf-es v2 / connect-es; consumed by apps/console).
+# Connect-Go: gen/go/.../connect so the gateway can serve the same RPCs to the console.
+managed:
+  enabled: true
+  disable:
+    - file_option: go_package
+      module: buf.build/protocolbuffers/wellknowntypes
+plugins:
+  - remote: buf.build/protocolbuffers/go:v1.36.6
+    out: gen/go
+    opt: paths=source_relative
+  - remote: buf.build/grpc/go:v1.5.1
+    out: gen/go
+    opt: paths=source_relative
+  - remote: buf.build/connectrpc/go:v1.18.1
+    out: gen/go
+    opt: paths=source_relative
+  - remote: buf.build/community/neoeinstein-prost:v0.5.0
+    out: gen/rust
+  - remote: buf.build/community/neoeinstein-tonic:v0.5.0
+    out: gen/rust
+    opt:
+      # engines/mask includes the tonic file itself behind the `grpc` feature.
+      - no_include
+  - remote: buf.build/bufbuild/es:v2.16.0
+    out: gen/ts
+    include_imports: true
+    opt:
+      - target=ts

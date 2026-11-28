@@ -1,0 +1,14 @@
+{{template "header" .}}
+<div class="card" style="max-width:460px">
+  <h1>Sign in</h1>
+  <form method="post" action="/login" id="login-form">
+    <input type="hidden" name="next" value="{{index .Query "next"}}">
+    <label for="username">Email</label>
+    <input id="username" name="username" type="email" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" id="login-submit">Sign in</button>
+  </form>
+  <p class="muted">Fixture account: <code>traveler@skyfare.test</code> / <code>skyfare-demo</code></p>
+</div>
+{{template "footer" .}}

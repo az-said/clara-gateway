@@ -1,0 +1,240 @@
+{
+  "cases": [
+    {
+      "id": "address-1",
+      "variants": [
+        "447 Quarry Hill Court",
+        "447 Quarry Hill Ct"
+      ]
+    },
+    {
+      "id": "address-2",
+      "variants": [
+        "469 Thistlewood Court",
+        "469 Thistlewood Ct"
+      ]
+    },
+    {
+      "id": "address-3",
+      "variants": [
+        "3906 Windermere Ter",
+        "3906 Windermere Terrace"
+      ]
+    },
+    {
+      "id": "dob-1",
+      "variants": [
+        "08/11/1980",
+        "11 Aug 1980",
+        "11 August 1980",
+        "11-08-1980",
+        "11.08.1980",
+        "11/08/1980",
+        "11/8/1980",
+        "11AUG1980",
+        "11AUG80",
+        "1980-08-11",
+        "19800811",
+        "8/11/1980",
+        "Aug 11, 1980",
+        "August 11, 1980"
+      ]
+    },
+    {
+      "id": "dob-2",
+      "variants": [
+        "10/15/1960",
+        "15 Oct 1960",
+        "15 October 1960",
+        "15-10-1960",
+        "15.10.1960",
+        "15/10/1960",
+        "15OCT1960",
+        "15OCT60",
+        "1960-10-15",
+        "19601015",
+        "Oct 15, 1960",
+        "October 15, 1960"
+      ]
+    },
+    {
+      "id": "dob-3",
+      "variants": [
+        "07 Nov 1972",
+        "07-11-1972",
+        "07.11.1972",
+        "07/11/1972",
+        "07NOV1972",
+        "07NOV72",
+        "11/07/1972",
+        "11/7/1972",
+        "1972-11-07",
+        "19721107",
+        "7 Nov 1972",
+        "7 November 1972",
+        "7/11/1972",
+        "Nov 7, 1972",
+        "November 7, 1972"
+      ]
+    },
+    {
+      "id": "email-1",
+      "variants": [
+        "octavian.mackelroy.5d08 at canary.invalid",
+        "octavian.mackelroy.5d08%40canary.invalid",
+        "octavian.mackelroy.5d08@canary.invalid"
+      ]
+    },
+    {
+      "id": "email-2",
+      "variants": [
+        "perpetua.castellanos-reyes.46d8 at canary.invalid",
+        "perpetua.castellanos-reyes.46d8%40canary.invalid",
+        "perpetua.castellanos-reyes.46d8@canary.invalid"
+      ]
+    },
+    {
+      "id": "email-3",
+      "variants": [
+        "bartholomew.pemberton.613a at canary.invalid",
+        "bartholomew.pemberton.613a%40canary.invalid",
+        "bartholomew.pemberton.613a@canary.invalid"
+      ]
+    },
+    {
+      "id": "name-1",
+      "variants": [
+        "Mackelroy",
+        "Mackelroy Octavian",
+        "Mackelroy, Octavian",
+        "Mackelroy/Octavian",
+        "O. Mackelroy",
+        "Octavian M.",
+        "Octavian Mackelroy",
+        "Octavian.Mackelroy",
+        "OctavianMackelroy",
+        "Octavian_Mackelroy"
+      ]
+    },
+    {
+      "id": "name-2",
+      "variants": [
+        "Castellanos-Reyes",
+        "Castellanos-Reyes Perpetua",
+        "Castellanos-Reyes, Perpetua",
+        "Castellanos-Reyes/Perpetua",
+        "P. Castellanos-Reyes",
+        "Perpetua C.",
+        "Perpetua Castellanos-Reyes",
+        "Perpetua.Castellanos-Reyes",
+        "PerpetuaCastellanos-Reyes",
+        "Perpetua_Castellanos-Reyes"
+      ]
+    },
+    {
+      "id": "name-3",
+      "variants": [
+        "B. Pemberton",
+        "Bartholomew P.",
+        "Bartholomew Pemberton",
+        "Bartholomew.Pemberton",
+        "BartholomewPemberton",
+        "Bartholomew_Pemberton",
+        "Pemberton",
+        "Pemberton Bartholomew",
+        "Pemberton, Bartholomew",
+        "Pemberton/Bartholomew"
+      ]
+    },
+    {
+      "id": "pan-1",
+      "variants": [
+        "9993 3484 7314 2787",
+        "9993-3484-7314-2787",
+        "9993.3484.7314.2787",
+        "9993348473142787"
+      ]
+    },
+    {
+      "id": "pan-2",
+      "variants": [
+        "9997 5162 7398 3297",
+        "9997-5162-7398-3297",
+        "9997.5162.7398.3297",
+        "9997516273983297"
+      ]
+    },
+    {
+      "id": "pan-3",
+      "variants": [
+        "9992 4212 6780 5462",
+        "9992-4212-6780-5462",
+        "9992.4212.6780.5462",
+        "9992421267805462"
+      ]
+    },
+    {
+      "id": "passport-1",
+      "variants": [
+        "Y 71734601",
+        "Y71734601"
+      ]
+    },
+    {
+      "id": "passport-2",
+      "variants": [
+        "H 48165981",
+        "H48165981"
+      ]
+    },
+    {
+      "id": "passport-3",
+      "variants": [
+        "Q 30571920",
+        "Q30571920"
+      ]
+    },
+    {
+      "id": "phone-1",
+      "variants": [
+        "(860) 555-0186",
+        "+1 (860) 555-0186",
+        "+1 860 555 0186",
+        "+1-860-555-0186",
+        "+18605550186",
+        "860 555 0186",
+        "860-555-0186",
+        "860.555.0186",
+        "8605550186"
+      ]
+    },
+    {
+      "id": "phone-2",
+      "variants": [
+        "(366) 555-0133",
+        "+1 (366) 555-0133",
+        "+1 366 555 0133",
+        "+1-366-555-0133",
+        "+13665550133",
+        "366 555 0133",
+        "366-555-0133",
+        "366.555.0133",
+        "3665550133"
+      ]
+    },
+    {
+      "id": "phone-3",
+      "variants": [
+        "(599) 555-0133",
+        "+1 (599) 555-0133",
+        "+1 599 555 0133",
+        "+1-599-555-0133",
+        "+15995550133",
+        "599 555 0133",
+        "599-555-0133",
+        "599.555.0133",
+        "5995550133"
+      ]
+    }
+  ]
+}

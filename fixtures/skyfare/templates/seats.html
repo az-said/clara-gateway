@@ -1,0 +1,54 @@
+{{template "header" .}}
+{{template "steps" "seats"}}
+<div class="card">
+  <h1>Choose your seat</h1>
+  <p class="muted">Click a seat on the map. Seats are drawn on a canvas on purpose: this exercises the "canvas cannot be text-masked" path (spec §6.3).</p>
+  <canvas id="seat-map" width="520" height="300" role="img" aria-label="Seat map, rows 1 to 12, seats A to F" style="border:1px solid #dbe3ec;border-radius:8px;display:block;max-width:100%"></canvas>
+  <form method="post" action="/seats" id="seats-form">
+    <label for="seat">Selected seat</label>
+    <input id="seat" name="seat" value="{{.Booking.Seat}}" placeholder="e.g. 12A" pattern="[0-9]{1,2}[A-F]" required>
+    <button type="submit" id="seats-submit">Continue to payment</button>
+  </form>
+</div>
+<script>
+(function(){
+  var c = document.getElementById('seat-map'), ctx = c.getContext('2d');
+  var rows = 12, cols = ['A','B','C','D','E','F'];
+  var taken = {"1A":1,"1B":1,"3C":1,"4D":1,"6A":1,"7F":1,"9B":1,"10E":1,"11C":1};
+  var input = document.getElementById('seat');
+  var sw = 28, sh = 28, gx = 8, gy = 8, ox = 40, oy = 30;
+  function draw(){
+    ctx.clearRect(0,0,c.width,c.height);
+    ctx.font = '12px sans-serif'; ctx.fillStyle = '#5b6b7a';
+    for (var r=1;r<=rows;r++){ ctx.fillText(String(r), ox + (r-1)*(sw+gx) + 8, oy - 10); }
+    for (var ci=0;ci<cols.length;ci++){
+      var y = oy + ci*(sh+gy) + (ci>=3 ? 18 : 0);
+      ctx.fillText(cols[ci], 14, y + 18);
+      for (var r=1;r<=rows;r++){
+        var id = r + cols[ci], x = ox + (r-1)*(sw+gx);
+        ctx.fillStyle = taken[id] ? '#c9d2dc' : (input.value.toUpperCase()===id ? '#0b5fff' : '#e8f0ff');
+        ctx.fillRect(x, y, sw, sh);
+        ctx.strokeStyle = '#9fb3c8'; ctx.strokeRect(x+0.5, y+0.5, sw-1, sh-1);
+      }
+    }
+  }
+  c.addEventListener('click', function(e){
+    var rect = c.getBoundingClientRect();
+    var x = (e.clientX - rect.left) * (c.width/rect.width), y = (e.clientY - rect.top) * (c.height/rect.height);
+    for (var ci=0;ci<cols.length;ci++){
+      var sy = oy + ci*(sh+gy) + (ci>=3 ? 18 : 0);
+      for (var r=1;r<=rows;r++){
+        var sx = ox + (r-1)*(sw+gx);
+        if (x>=sx && x<=sx+sw && y>=sy && y<=sy+sh){
+          var id = r + cols[ci];
+          if (!taken[id]) { input.value = id; draw(); }
+          return;
+        }
+      }
+    }
+  });
+  input.addEventListener('input', draw);
+  draw();
+})();
+</script>
+{{template "footer" .}}

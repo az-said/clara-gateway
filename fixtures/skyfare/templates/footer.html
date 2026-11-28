@@ -1,0 +1,17 @@
+{{define "footer"}}
+</main>
+<p class="fixture">SkyFare is a Clara test fixture. Not a real airline. No real data is stored.</p>
+</body>
+</html>
+{{end}}
+{{define "steps"}}
+<div class="steps">
+  <span {{if eq . "flights"}}class="on"{{end}}>1 Flight</span> ›
+  <span {{if eq . "passenger"}}class="on"{{end}}>2 Passenger</span> ›
+  <span {{if eq . "passport"}}class="on"{{end}}>3 Document</span> ›
+  <span {{if eq . "seats"}}class="on"{{end}}>4 Seat</span> ›
+  <span {{if eq . "payment"}}class="on"{{end}}>5 Payment</span> ›
+  <span {{if eq . "otp"}}class="on"{{end}}>6 Verify</span> ›
+  <span {{if eq . "confirmation"}}class="on"{{end}}>7 Done</span>
+</div>
+{{end}}

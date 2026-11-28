@@ -1,0 +1,166 @@
+syntax = "proto3";
+
+package clara.common.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/az-said/clara-gateway/gen/go/clara/common/v1;commonv1";
+
+// Region is first-class on every tenant, employee, task, vault record,
+// browser pod and audit partition (spec §4.2). Launch is US-only,
+// but nothing may assume a single region.
+enum Region {
+  REGION_UNSPECIFIED = 0;
+  REGION_US = 1;
+  // Declared so mismatch checks are real (ADR 0011). Not a launch region;
+  // services reject it until a EU deployment exists.
+  REGION_EU = 2;
+}
+
+// PrivacyLevel exists so a stricter mode can be added later without a
+// migration. Exactly one value is defined today (spec §3):
+// mask PII only, never quasi-identifiers.
+enum PrivacyLevel {
+  PRIVACY_LEVEL_UNSPECIFIED = 0;
+  PRIVACY_LEVEL_PII_ONLY = 1;
+}
+
+// PiiType is the closed vocabulary shared by the detector, the surrogate
+// generator, the site rule files and the audit log.
+enum PiiType {
+  PII_TYPE_UNSPECIFIED = 0;
+  PII_TYPE_PERSON_NAME = 1;
+  PII_TYPE_EMAIL = 2;
+  PII_TYPE_PHONE = 3;
+  PII_TYPE_DATE_OF_BIRTH = 4;
+  PII_TYPE_STREET_ADDRESS = 5;
+  PII_TYPE_PASSPORT_NUMBER = 6;
+  PII_TYPE_NATIONAL_ID = 7;
+  PII_TYPE_CARD_PAN = 8;
+  PII_TYPE_CARD_EXPIRY = 9;
+  PII_TYPE_CARD_CVV = 10;
+  PII_TYPE_IBAN = 11;
+  PII_TYPE_CREDENTIAL_PASSWORD = 12;
+  PII_TYPE_ONE_TIME_CODE = 13;
+  PII_TYPE_API_SECRET = 14;
+  PII_TYPE_LOYALTY_NUMBER = 15;
+  PII_TYPE_BOOKING_REFERENCE = 16;
+  PII_TYPE_IDENTITY_DOCUMENT_SCAN = 17;
+  PII_TYPE_FINANCIAL_DOCUMENT = 18;
+  PII_TYPE_SECURITY_ANSWER = 19;
+}
+
+// SurrogateScope says how long a real<->surrogate mapping lives.
+enum SurrogateScope {
+  SURROGATE_SCOPE_UNSPECIFIED = 0;
+  // Persistent per employee (ADR 0004, Option A); survives tasks. Keyed
+  // per (employee, provider) once Option B lands; the API already carries
+  // ProviderRef for that.
+  SURROGATE_SCOPE_PERSONA = 1;
+  // Lives with one task; crypto-shredded on teardown.
+  SURROGATE_SCOPE_TASK = 2;
+}
+
+// DetectorMode is always reported on classification results so a degraded
+// detector can never be silently mistaken for the full pipeline
+// (spec §9.3). Laya unavailable => fail closed, not fall back.
+enum DetectorMode {
+  DETECTOR_MODE_UNSPECIFIED = 0;
+  // Site whitelist + deterministic + Laya (local ONNX). The default.
+  DETECTOR_MODE_WHITELIST_DETERMINISTIC_LAYA = 1;
+  // Same as above plus the Jev second opinion for low-confidence spans.
+  // Only when the tenant opted in.
+  DETECTOR_MODE_WHITELIST_DETERMINISTIC_LAYA_JEV = 2;
+  // Deterministic stages only. Legal ONLY when the caller explicitly
+  // requested it (e.g. the per-frame DOM budget path, where the
+  // deterministic stage is always applied). Never a fallback.
+  DETECTOR_MODE_DETERMINISTIC_ONLY_REQUESTED = 3;
+}
+
+// DetectionStage is the auditable stage that produced a span (§6.1).
+enum DetectionStage {
+  DETECTION_STAGE_UNSPECIFIED = 0;
+  DETECTION_STAGE_SITE_WHITELIST = 1;
+  DETECTION_STAGE_DETERMINISTIC = 2;
+  DETECTION_STAGE_CANDIDATE = 3;
+  DETECTION_STAGE_LAYA = 4;
+  DETECTION_STAGE_JEV = 5;
+  DETECTION_STAGE_OVERRIDE = 6;
+}
+
+message TenantRef {
+  string tenant_id = 1;
+  Region region = 2;
+}
+
+message EmployeeRef {
+  TenantRef tenant = 1;
+  string employee_id = 2;
+}
+
+// ProviderRef identifies an agent provider registered in clara-router
+// (e.g. "openmuse", "instinct", "muse"). Always populated on persona
+// lookups. Under ADR 0004 Option A the vault ignores it for key
+// derivation (one persona per employee); under Option B it becomes part
+// of the persona key without any API change.
+message ProviderRef {
+  string provider_id = 1;
+}
+
+message TaskRef {
+  TenantRef tenant = 1;
+  string task_id = 2;
+  // Browser session id; one per task.
+  string session_id = 3;
+}
+
+// Span is a half-open [start, end) byte range into the text it was
+// detected in. Offsets are UTF-8 byte offsets.
+message Span {
+  uint32 start = 1;
+  uint32 end = 2;
+  PiiType type = 3;
+  // 1.0 for deterministic and whitelist stages.
+  float confidence = 4;
+  DetectionStage stage = 5;
+  // Optional site-rule field path that matched, e.g. "passenger.name".
+  string rule_field = 6;
+}
+
+// MappingEntry is one real <-> surrogate pair plus its variant sets.
+// Variants are precomputed (case folds, whitespace/punctuation
+// normalization, split names, digit groupings, uppercase ticket forms) so
+// both tokenize and detokenize can run as multi-pattern scans (§6.2).
+//
+// PCI note: entries of type CARD_* must never leave clara-vault / clara-browser
+// / clara-mask. Other services receive only VariantDigestSet (below).
+message MappingEntry {
+  string entry_id = 1;
+  PiiType type = 2;
+  SurrogateScope scope = 3;
+  string real_canonical = 4;
+  repeated string real_variants = 5;
+  string surrogate_canonical = 6;
+  repeated string surrogate_variants = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+// VariantDigestSet is the PCI-safe form of a variant set used by the
+// egress DLP tap: keyed digests (HMAC) of normalized variants. The tap
+// normalizes candidate substrings of an outbound payload, digests them
+// under the same key and checks membership. No real value materializes
+// outside the PCI boundary. See ADR 0015.
+message VariantDigestSet {
+  // Identifies the HMAC key held by clara-mask for this task.
+  string digest_key_id = 1;
+  // Normalization profile version so producer and consumer agree.
+  uint32 normalization_version = 2;
+  repeated bytes digests = 3;
+}
+
+// AuditRef points at an entry in the hash-chained audit log.
+message AuditRef {
+  string audit_partition = 1;
+  uint64 sequence = 2;
+  bytes entry_hash = 3;
+}

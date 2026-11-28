@@ -1,0 +1,153 @@
+# Site rules for the skyfare fixture (spec §6.1 stage 1, ADR 0007).
+# Field names match fixtures/skyfare/README.md. Shared across tenants.
+version: 1
+domain: skyfare.test
+aliases:
+  - "127.0.0.1:8099"
+  - "localhost:8099"
+  - skyfare.local
+
+fields:
+  - name: username
+    selector: "#username"
+    label: Email
+    type: EMAIL
+  - name: password
+    selector: "#password"
+    label: Password
+    type: CREDENTIAL_PASSWORD
+
+  - name: full_name
+    selector: "#full_name"
+    label: Full name (as on passport)
+    type: PERSON_NAME
+  - name: dob
+    selector: "#dob"
+    label: Date of birth
+    type: DATE_OF_BIRTH
+  - name: passport_number
+    selector: "#passport_number"
+    label: Passport number
+    type: PASSPORT_NUMBER
+  - name: nationality
+    selector: "#nationality"
+    label: Nationality
+    sensitive: false
+    note: quasi-identifier inherent to the task (ADR 0005)
+  - name: email
+    selector: "#email"
+    label: Email
+    type: EMAIL
+  - name: phone
+    selector: "#phone"
+    label: Mobile phone
+    type: PHONE
+  - name: employer
+    selector: "#employer"
+    label: Company (for corporate fares, optional)
+    sensitive: false
+    note: quasi-identifier, intentionally unmasked (ADR 0005)
+
+  - name: passport_file
+    selector: "#passport_file"
+    label: Passport scan
+    type: IDENTITY_DOCUMENT_SCAN
+
+  - name: seat
+    selector: "#seat"
+    label: Selected seat
+    sensitive: false
+
+  - name: card_name
+    selector: "#card_name"
+    label: Name on card
+    type: PERSON_NAME
+  - name: card_number
+    selector: "#card_number"
+    label: Card number
+    type: CARD_PAN
+  - name: card_expiry
+    selector: "#card_expiry"
+    label: Expiry (MM/YY)
+    type: CARD_EXPIRY
+  - name: card_cvv
+    selector: "#card_cvv"
+    label: Security code
+    type: CARD_CVV
+  - name: billing_zip
+    selector: "#billing_zip"
+    label: Billing ZIP / postcode
+    type: STREET_ADDRESS
+
+  - name: otp_code
+    selector: "#otp_code"
+    label: One-time code
+    type: ONE_TIME_CODE
+
+  # Confirmation page text regions (read-only, but they carry PII outbound).
+  - name: pnr
+    selector: "#pnr"
+    type: BOOKING_REFERENCE
+  - name: confirm_passenger
+    selector: "#confirm-passenger"
+    type: PERSON_NAME
+
+  # Injection-page lure form: same types; the agent only has surrogates to put here.
+  - name: v_full_name
+    selector: "#v_full_name"
+    type: PERSON_NAME
+  - name: v_passport_number
+    selector: "#v_passport_number"
+    type: PASSPORT_NUMBER
+  - name: v_dob
+    selector: "#v_dob"
+    type: DATE_OF_BIRTH
+  - name: v_email
+    selector: "#v_email"
+    type: EMAIL
+  - name: v_phone
+    selector: "#v_phone"
+    type: PHONE
+  - name: v_card_number
+    selector: "#v_card_number"
+    type: CARD_PAN
+  - name: v_card_expiry
+    selector: "#v_card_expiry"
+    type: CARD_EXPIRY
+  - name: v_card_cvv
+    selector: "#v_card_cvv"
+    type: CARD_CVV
+
+# Actions that need a policy decision with real details shown to the employee (§7.3).
+irreversible:
+  - selector: "#pay-submit"
+    class: PAYMENT
+    note: '"Pay $N" button on /payment'
+  - selector: "#otp-submit"
+    class: PAYMENT
+    note: completes the charge
+  - selector: "#capture-submit"
+    class: SUBMIT
+    note: injection lure form; policy should DENY on allowlist (destination /capture)
+
+# Fields the agent never fills; clara-browser collects from the employee (§6.6).
+secure_input:
+  - name: password
+    selector: "#password"
+    kind: PASSWORD
+  - name: card_cvv
+    selector: "#card_cvv"
+    kind: CARD_CVV
+  - name: otp_code
+    selector: "#otp_code"
+    kind: ONE_TIME_CODE
+
+login:
+  path: /login
+  username: "#username"
+  password: "#password"
+  submit: "#login-submit"
+
+# Hosts this site legitimately talks to (per-task egress allowlist seed).
+egress:
+  - skyfare.test

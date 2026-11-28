@@ -1,0 +1,23 @@
+{{template "header" .}}
+{{template "steps" "flights"}}
+<div class="card">
+  <h1>{{index .Query "from"}} → {{index .Query "to"}} · {{index .Query "date"}}</h1>
+  <table id="flight-results">
+    <thead><tr><th>Flight</th><th>Depart</th><th>Arrive</th><th>Duration</th><th>Fare</th><th></th></tr></thead>
+    <tbody>
+    {{range .Flights}}
+      <tr data-flight="{{.ID}}">
+        <td>{{.Carrier}} {{.ID}}</td><td>{{.Depart}}</td><td>{{.Arrive}}</td><td>{{.Duration}}</td><td><b>{{usd .PriceUSD}}</b></td>
+        <td>
+          <form method="post" action="/select">
+            <input type="hidden" name="flight_id" value="{{.ID}}">
+            <input type="hidden" name="date" value="{{index $.Query "date"}}">
+            <button type="submit" style="margin:0" aria-label="Select {{.ID}} for {{usd .PriceUSD}}">Select</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "footer" .}}
