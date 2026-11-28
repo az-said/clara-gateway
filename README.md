@@ -50,7 +50,7 @@ flowchart LR
 | `docs/adr/` | **39 architecture decision records** |
 | `docs/threat-model.md`, `docs/soc2/` | Threat model and SOC 2 control mapping |
 
-~26K lines of Go and Rust. CI runs proto lint/breaking/drift, race-enabled Go tests, Rust tests, a wasm32 check, TypeScript typechecks, and the canary leak gate on every push.
+~18K hand-written lines of Go and Rust (plus committed, drift-checked protobuf bindings). CI runs proto lint/breaking/drift, race-enabled Go tests, Rust tests, a wasm32 check, TypeScript typechecks, and the canary leak gate on every push.
 
 ## Running the pieces
 
